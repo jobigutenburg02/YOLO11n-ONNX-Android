@@ -1,89 +1,73 @@
 # Deploy-AI-SAIDE-IIT-Ropar
 
-## Model Conversion, ONNX Runtime & Edge AI
+## Model Conversion & Interoperability — Session Artifacts
 
-Hands-on learning materials for the **DeployAI Winter School 2026**, School of AI & Data Engineering, **IIT Ropar**.
+Hands-on notebooks for the **DeployAI Winter School 2026**, School of AI & Data Engineering, **IIT Ropar**.
 
 **Session facilitator:** Rahul Pathak
 
-This repository explores model interoperability and deployment: training a PyTorch image classifier, exporting it to ONNX, validating predictions, benchmarking inference, and extending the workflow to on-device object detection on Android.
+Learn why model conversion matters, build an image classifier with PyTorch, export it to ONNX, verify its predictions, and compare inference performance using ONNX Runtime.
 
-> Workshop attribution and original learning materials are retained. See the relevant licences and notices before redistributing source code, pretrained weights, or derived artifacts.
+## Learning Path
 
-## Learning path
+The material follows three questions:
+
+- **Why?** Why might a trained model need conversion before deployment?
+- **What?** What are model interoperability, ONNX, and ONNX Runtime?
+- **How?** How do we export, validate, and benchmark a model?
+
+## Notebooks
+
+Complete the notebooks in order.
 
 | Notebook | Topics |
 |---|---|
-| [01 — Why model conversion?](01_why_model_conversion.ipynb) | Portability, interoperability, deployment requirements, and conversion limitations |
-| [02 — PyTorch image classifier](02_pytorch_image_classifier.ipynb) | Fashion-MNIST, model training, evaluation, and checkpoint export |
-| [03 — ONNX conversion](03_model_conversion_onnx.ipynb) | Exporting a model, inspecting the graph, inference, and numerical validation |
-| [04 — Inference benchmarking](04_benchmarking_inference.ipynb) | Comparing CPU inference latency and throughput across batch sizes |
-| [05 — YOLO on Android](05_yolo_android_colab.ipynb) | Exporting pretrained YOLO11n to ONNX and preparing a model bundle for Android |
+| `01_why_model_conversion.ipynb` | Portability, interoperability, deployment requirements, and conversion limitations |
+| `02_pytorch_image_classifier.ipynb` | Explore Fashion-MNIST, train a small neural network, evaluate predictions, and save weights |
+| `03_model_conversion_onnx.ipynb` | Export to ONNX, inspect the graph, run inference, and verify numerical agreement |
+| `04_benchmarking_inference.ipynb` | Compare CPU inference latency and throughput across batch sizes |
 
-The first four notebooks introduce conversion and benchmarking with Fashion-MNIST. The fifth notebook is an edge-deployment extension using an object-detection model.
+Each coding step includes a short explanation followed by executable code.
 
-## Android edge deployment
+## Run on Google Colab
 
-The [android-app/](android-app/) directory contains a Kotlin camera application that runs ONNX Runtime Mobile inference locally on an Android device.
-
-- **Camera pipeline:** CameraX image analysis.
-- **Model:** YOLO11n exported to ONNX, with a matching COCO label contract.
-- **Preprocessing and decoding:** RGB input, letterboxing, detection decoding, and class-aware non-maximum suppression.
-- **Runtime:** ONNX Runtime Mobile; camera frames are processed on-device.
-- **Build and tests:** [GitHub Actions workflow](.github/workflows/build-yolo-android.yml) builds the debug APK and runs the postprocessor unit tests.
-
-See the [Android application README](android-app/README.md) for the model input/output contract, Colab-to-device steps, local build instructions, troubleshooting, and licensing notes.
-
-**Performance note:** The Fashion-MNIST benchmark in Notebook 04 measures classifier inference on its test environment. It is not a measurement of YOLO camera FPS or end-to-end Android latency. Actual camera throughput depends on the Android device and operating conditions.
-
-### Android App Demo
-
-![YOLO Android real-time object detection demo](screenshots/yolo-android-demo.png)
-
-## Run the notebooks on Google Colab
-
-The notebooks are designed for Google Colab CPU runtimes.
+The notebooks have been tested on **Google Colab with a CPU runtime**. No powerful laptop, GPU, paid subscription, or local Python installation is required.
 
 1. Open [Google Colab](https://colab.research.google.com/).
 2. Select **File → Open notebook → GitHub**.
-3. Enter the original workshop repository URL: https://github.com/tesla-is/Deploy-AI-SAIDE-IIT-Ropar.
-4. Choose a notebook and save a copy to Drive if you want to retain edits.
-5. Select **Runtime → Change runtime type → CPU / no accelerator**.
-6. Run cells from top to bottom.
+3. Paste this repository URL:
+   `https://github.com/tesla-is/Deploy-AI-SAIDE-IIT-Ropar`
+4. Select a notebook and save a copy in Drive to retain your changes.
+5. Under **Runtime → Change runtime type**, select **CPU / no accelerator**.
+6. Run the cells from top to bottom.
 
-Internet access is required for package installation, dataset downloads, and pretrained-model downloads. Colab runtime availability and duration are subject to Google's limits.
+Internet access is needed for package installation and dataset downloads. Free Colab runtime availability and duration are subject to Google's limits.
 
-## Carrying files between notebooks
+## Carrying Files Between Notebooks
 
-Colab sessions do not necessarily share files or runtime state. Follow the download and upload cells in each notebook and retain the expected filenames.
+Colab notebooks do not necessarily share files or runtime state. Follow the download and upload cells provided in each notebook.
 
 | Notebook | Input | Downloaded output |
 |---|---|---|
 | 01 | None | None |
-| 02 | None | fashion_classifier.pt |
-| 03 | Checkpoint from Notebook 02 | fashion_model_bundle.zip |
-| 04 | Bundle from Notebook 03 | benchmark_results.zip |
-| 05 | Pretrained YOLO11n checkpoint downloaded by the notebook | yolo11n_android_bundle.zip |
+| 02 | None | `fashion_classifier.pt` |
+| 03 | Upload the checkpoint from Notebook 02 | `fashion_model_bundle.zip` |
+| 04 | Upload the bundle from Notebook 03 | `benchmark_results.zip` |
 
-Colab runtime storage is temporary. Download artifacts before disconnecting and only load checkpoints or bundles from trusted sources.
+Keep the original filenames. Download your artifacts before disconnecting: Colab runtime storage is temporary. Only load checkpoints and bundles from trusted sources.
 
-## Key concepts
+## Important Takeaways
 
-- ONNX is a model exchange format; ONNX Runtime is an inference engine.
-- Export success does not by itself prove numerical or task-level correctness.
-- Preprocessing, tensor shapes, output interpretation, and class-label order are part of the model contract.
-- Conversion does not guarantee faster execution or lower memory use.
+- ONNX is a model format; ONNX Runtime is an inference engine.
+- Conversion does not require retraining in this workflow.
+- Preprocessing and class-name order must remain consistent.
+- Successful export alone does not establish correct inference.
+- Conversion does not guarantee faster execution or lower memory usage.
 - Benchmark results depend on hardware, software versions, batch size, and measurement settings.
-- Model file size is not the same as runtime memory usage.
+- Model file size is not runtime memory usage.
 
 ## Dataset
 
-The classifier notebooks use [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist), a dataset of 28 × 28 grayscale clothing images across ten classes.
-
-## Attribution and licensing
-
-This repository contains workshop material associated with the DeployAI Winter School 2026 at IIT Ropar. Preserve the original attribution when using or adapting the workshop materials.
-
-The Android demonstration includes its own [licensing and attribution notes](android-app/README.md#licensing-and-attribution). In particular, the pretrained Ultralytics model and Ultralytics software have separate licensing terms; review the upstream [Ultralytics licence](https://www.ultralytics.com/license) before redistribution or use beyond the stated educational/open-source scope. See the repository [LICENSE](LICENSE) for the applicable source-code licence.
+These examples use [Fashion-MNIST](https://github.com/zalandoresearch/fashion-mnist), a dataset of 28 × 28 grayscale clothing images from ten classes.
 
 > Correctness is a requirement. Performance is an experiment.
