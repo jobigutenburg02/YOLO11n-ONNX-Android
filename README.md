@@ -4,6 +4,16 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar?label=Android%20APK)](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/releases/latest)
 
+## Overview
+
+This project explores deploying deep learning models beyond the training environment, with a focus on **ONNX model conversion, inference optimization, and edge deployment on Android**.
+
+The repository progresses from PyTorch image classification and ONNX benchmarking to a native Android application that runs **YOLO11n object detection locally using ONNX Runtime Mobile and CameraX**.
+
+The Android application performs image preprocessing, model inference, detection postprocessing, and bounding-box visualization directly on the device. It also includes model integrity validation, automated CI builds, and real-device latency measurements.
+
+**Key outcome:** A working Android object detection application backed by a documented ONNX deployment pipeline and reproducible build workflow.
+
 ## Model Conversion, ONNX Runtime & Edge AI
 
 Hands-on learning materials for the **DeployAI Winter School 2026**, School of AI & Data Engineering, **IIT Ropar**.
