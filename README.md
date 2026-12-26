@@ -44,6 +44,8 @@ See the [Android application README](android-app/README.md) for the model input/
 
 [**Download Android APK — Latest Release**](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/releases/latest)
 
+[System architecture diagram](docs/architecture.md)
+
 ![YOLO Android real-time object detection demo](screenshots/yolo-android-demo.jpg)
 
 ### Real-device validation
