@@ -392,17 +392,32 @@ class MainActivity : ComponentActivity() {
                 return
             }
             val (detections, names) = result
+            val timing = synchronized(detectorLock) {
+                detector?.lastTiming
+            }
             val elapsedMs = (SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000f
 
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
                     overlayView.update(bitmap, detections, names)
-                    statusView.text = String.format(
-                        java.util.Locale.US,
-                        "Objects: %d • Frame processing: %.1f ms • Device: CPU",
-                        detections.size,
-                        elapsedMs,
-                    )
+                    statusView.text = if (timing != null) {
+                        String.format(
+                            java.util.Locale.US,
+                            "Objects: %d • Total: %.1f ms\nPre: %.1f ms • ONNX: %.1f ms • Post: %.1f ms",
+                            detections.size,
+                            timing.totalMs,
+                            timing.preprocessingMs,
+                            timing.inferenceMs,
+                            timing.postprocessingMs,
+                        )
+                    } else {
+                        String.format(
+                            java.util.Locale.US,
+                            "Objects: %d • Frame processing: %.1f ms • Device: CPU",
+                            detections.size,
+                            elapsedMs,
+                        )
+                    }
                 } else {
                     bitmap.recycle()
                 }
