@@ -16,7 +16,7 @@ Students export the model to ONNX in Google Colab, compare detections with the o
 
 1. Open `05_yolo_android_colab.ipynb` in Google Colab and use the CPU runtime. The notebook downloads the public pretrained checkpoint, runs object detection on a selected image, exports the ONNX model, and checks its predictions.
 2. Download `yolo11n_android_bundle.zip` from Colab. It contains the ONNX model and its matching COCO class-label contract.
-3. Run **Build Android APK** in the repository's Actions tab, or push a version tag such as `yolo-android-v1.0.0` to build and publish a GitHub Release.
+3. Run **Build YOLO ONNX Android APK** in the repository's Actions tab, or push a version tag such as `yolo-android-v1.0.1` to build and publish a GitHub Release.
 4. Download `app-debug.apk` from the successful workflow run, or download it from the versioned GitHub Release.
 5. Install the APK on an Android 8.0 (API 26) or newer phone. Android may ask you to allow installation from the browser or file manager that opened the APK.
 6. Open **YOLO ONNX Camera**, choose **Load model bundle**, and select `yolo11n_android_bundle.zip`. Allow camera access and choose **Start camera**.
@@ -44,7 +44,7 @@ To build locally, open this `android-app/` directory in Android Studio with JDK 
 
 **GitHub Actions build:** add this project as `android-app/` in the session repository and add `.github/workflows/build-yolo-android.yml` at the repository root. Open **Actions → Build YOLO ONNX Android APK → Run workflow**. Download `app-debug.apk` from the completed run's **Artifacts** section. Artifacts expire according to GitHub's retention policy.
 
-**Permanent class download:** after adding the workflow at the repository root, push a tag matching `yolo-android-v*`, for example `yolo-android-v1.0.0`. After the workflow succeeds, the APK is attached to the corresponding GitHub Release. Publish the corresponding source code with the release.
+**Permanent APK download:** after adding the workflow at the repository root, push a tag matching `yolo-android-v*`, for example `yolo-android-v1.0.1`. After the workflow succeeds, the APK is attached to the corresponding GitHub Release. Publish the corresponding source code with the release.
 
 ## Licensing and attribution
 
