@@ -1,8 +1,8 @@
-# Deploy-AI-SAIDE-IIT-Ropar
+# YOLO11n-ONNX-Android
 
-[![Android CI](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/actions/workflows/build-yolo-android.yml/badge.svg?branch=portfolio-improvements)](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/actions/workflows/build-yolo-android.yml)
+[![Android CI](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/actions/workflows/build-yolo-android.yml/badge.svg?branch=portfolio-improvements)](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/actions/workflows/build-yolo-android.yml)
 
-[![Latest Release](https://img.shields.io/github/v/release/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar?label=Android%20APK)](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/jobigutenburg02/YOLO11n-ONNX-Android?label=Android%20APK)](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/latest)
 
 ## Overview
 
