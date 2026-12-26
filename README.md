@@ -88,7 +88,7 @@ The repository is organized into five learning notebooks, a native Android infer
 
 ### Android App Demo
 
-[**Download Android APK — Latest Release**](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/releases/latest)
+[**Download Android APK — Latest Release**](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/latest)
 
 [System architecture diagram](docs/architecture.md)
 
