@@ -49,7 +49,33 @@ See the [Android application README](android-app/README.md) for the model input/
 - **Real-time camera integration:** Connected CameraX image analysis to on-device inference and rendered detection bounding boxes and class labels.
 - **Automated quality checks:** Configured GitHub Actions to run Kotlin unit tests and build the Android debug APK.
 - **Device-level profiling:** Instrumented preprocessing, ONNX inference, and postprocessing to measure pipeline latency on a physical Android device.
-  
+
+### Project Structure
+
+```text
+.
+├── 01_why_model_conversion.ipynb
+├── 02_pytorch_image_classifier.ipynb
+├── 03_model_conversion_onnx.ipynb
+├── 04_benchmarking_inference.ipynb
+├── 05_yolo_android_colab.ipynb
+├── android-app/
+│   ├── app/
+│   │   └── src/
+│   │       ├── main/
+│   │       └── test/
+│   └── README.md
+├── docs/
+│   └── architecture.md
+├── screenshots/
+│   └── yolo-android-demo.jpg
+└── .github/
+    └── workflows/
+        └── build-yolo-android.yml
+```
+
+The repository is organized into five learning notebooks, a native Android inference application, architecture documentation, demo screenshots, and an automated GitHub Actions workflow.
+
 ### Android App Demo
 
 [**Download Android APK — Latest Release**](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/releases/latest)
