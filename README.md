@@ -97,27 +97,28 @@ The Android application was installed and tested on a **OPPO Reno7 Z 5G (Snapdra
 
 #### Inference timing
 
-Five warmed-up pipeline timing samples were collected on the device:
+One 100-frame detector timing capture was collected on the device after warm-up:
 
 | Measurement | Result |
 |---|---:|
-| Average total pipeline time | 64.1 ms |
-| Median total pipeline time | 62.2 ms |
-| Fastest sample | 60.5 ms |
-| Slowest sample | 71.8 ms |
+| Sample count | 100 frames |
+| Median detector time | approximately 54.9 ms |
+| Typical range | approximately 52–58 ms |
+| Observed minimum | 52.389 ms |
+| Observed maximum | 89.608 ms |
 
-One representative stage breakdown was:
+Typical stage timings were approximately:
 
 | Stage | Time |
 |---|---:|
-| Preprocessing | 4.9 ms |
-| ONNX inference | 66.1 ms |
-| Postprocessing | 1.4 ms |
-| Total | 72.3 ms |
+| Preprocessing | 4.7–4.9 ms |
+| ONNX inference | 48–49 ms |
+| Postprocessing | 1.5–1.6 ms |
+| Total detector time | 54.9 ms median |
 
-**Observation:** ONNX inference was the dominant measured stage, accounting for approximately 91% of the representative pipeline time.
+**Observation:** ONNX inference accounts for about 89% of typical detector time. Samples 50–52 were brief spikes at 89.6, 71.0, and 62.6 ms; the first sample was 69.1 ms.
 
-These measurements describe model pipeline latency, not measured camera FPS. Results are specific to this device and test conditions; they are not a cross-device performance guarantee.
+These are detector-call timings from one capture. They exclude camera-frame conversion and rendering, so they do not represent camera FPS. Results are specific to this device and test conditions; they are not a cross-device performance guarantee. See the [performance validation procedure](docs/performance-validation.md) before comparing runs.
 
 ## Run the notebooks on Google Colab
 
