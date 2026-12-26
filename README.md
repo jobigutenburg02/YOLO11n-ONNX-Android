@@ -40,6 +40,16 @@ See the [Android application README](android-app/README.md) for the model input/
 
 **Performance note:** The Fashion-MNIST benchmark in Notebook 04 measures classifier inference on its test environment. It is not a measurement of YOLO camera FPS or end-to-end Android latency. Actual camera throughput depends on the Android device and operating conditions.
 
+### Technical Highlights
+
+- **End-to-end ONNX deployment:** Exported a pretrained YOLO11n model to ONNX and integrated it with ONNX Runtime Mobile in a native Android application.
+- **Custom image preprocessing:** Implemented RGB conversion, aspect-ratio-preserving letterboxing, and input tensor preparation for a fixed 320 × 320 model input.
+- **Detection postprocessing:** Implemented raw output decoding, confidence filtering, and class-aware Non-Maximum Suppression (NMS).
+- **Model integrity checks:** Added SHA-256 verification and label-contract validation when importing the model bundle.
+- **Real-time camera integration:** Connected CameraX image analysis to on-device inference and rendered detection bounding boxes and class labels.
+- **Automated quality checks:** Configured GitHub Actions to run Kotlin unit tests and build the Android debug APK.
+- **Device-level profiling:** Instrumented preprocessing, ONNX inference, and postprocessing to measure pipeline latency on a physical Android device.
+  
 ### Android App Demo
 
 [**Download Android APK — Latest Release**](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/releases/latest)
