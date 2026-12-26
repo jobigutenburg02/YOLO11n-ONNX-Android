@@ -87,7 +87,7 @@ The repository is organized into five learning notebooks, a native Android infer
 
 [System architecture diagram](docs/architecture.md)
 
-![YOLO Android real-time object detection demo](screenshots/yolo-android-demo.jpg)
+![YOLO Android real-time object detection demo](screenshots/yolo-android-demo-v1.0.2.jpg)
 
 ### Real-device validation
 
