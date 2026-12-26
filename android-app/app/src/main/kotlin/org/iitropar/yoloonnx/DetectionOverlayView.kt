@@ -46,6 +46,14 @@ internal class DetectionOverlayView @JvmOverloads constructor(
         postInvalidate()
     }
 
+    fun clear() {
+        frame?.takeUnless { it.isRecycled }?.recycle()
+        frame = null
+        detections = emptyList()
+        names = emptyList()
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(Color.BLACK)

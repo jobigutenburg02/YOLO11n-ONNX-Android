@@ -84,6 +84,58 @@ class YoloPostprocessorTest {
         assertEquals(listOf(0.9f, 0.8f), detections.map { it.confidence })
     }
 
+    @Test
+    fun ignoresNonFiniteScoresAndInvalidBoxes() {
+        val output = emptyFeatureRows(4)
+        setBox(output, 0, centerX = 80f, centerY = 80f, width = 20f, height = 20f)
+        setBox(output, 1, centerX = 120f, centerY = 120f, width = 0f, height = 20f)
+        setBox(output, 2, centerX = Float.NaN, centerY = 160f, width = 20f, height = 20f)
+        setBox(output, 3, centerX = 200f, centerY = 200f, width = 20f, height = 20f)
+        output[4][0] = Float.NaN
+        output[4][1] = 0.99f
+        output[4][2] = 0.99f
+        output[4][3] = Float.POSITIVE_INFINITY
+
+        assertTrue(decode(output).isEmpty())
+    }
+
+    @Test
+    fun clipsBoxesToOriginalImageBounds() {
+        val output = emptyFeatureRows(1)
+        setBox(output, 0, centerX = 10f, centerY = 12f, width = 40f, height = 48f)
+        output[4][0] = 0.8f
+
+        val detections = decode(output)
+
+        assertEquals(1, detections.size)
+        assertEquals(0f, detections[0].left, 0.0001f)
+        assertEquals(0f, detections[0].top, 0.0001f)
+        assertEquals(30f, detections[0].right, 0.0001f)
+        assertEquals(36f, detections[0].bottom, 0.0001f)
+    }
+
+    @Test
+    fun keepsOverlappingBoxesWhenIouIsBelowTheConfiguredThreshold() {
+        val output = emptyFeatureRows(2)
+        setBox(output, 0, centerX = 50f, centerY = 50f, width = 20f, height = 20f)
+        setBox(output, 1, centerX = 50f + 20f / 3f, centerY = 50f, width = 20f, height = 20f)
+        output[4][0] = 0.9f
+        output[4][1] = 0.8f
+
+        val detections = YoloPostprocessor.decode(
+            featureRows = output,
+            inputSize = 320,
+            paddingLeft = 0,
+            paddingTop = 0,
+            scale = 1f,
+            originalWidth = 320,
+            originalHeight = 320,
+            iouThreshold = 0.51f,
+        )
+
+        assertEquals(2, detections.size)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsAnUnexpectedOutputFeatureCount() {
         YoloPostprocessor.decode(

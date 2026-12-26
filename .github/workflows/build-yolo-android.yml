@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - portfolio-improvements
     paths:
       - "android-app/**"
       - "05_yolo_android_colab.ipynb"
@@ -13,7 +14,7 @@ on:
       - "yolo-android-v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -41,9 +42,27 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Run postprocessor tests and build debug APK
+      - name: Run unit tests and build debug APK
         working-directory: android-app
         run: gradle testDebugUnitTest assembleDebug
+
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Android emulator smoke test
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          working-directory: android-app
+          script: gradle connectedDebugAndroidTest
 
       - name: Upload downloadable debug APK
         uses: actions/upload-artifact@v4
@@ -53,12 +72,31 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/yolo-android-v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out source for GitHub CLI
+        uses: actions/checkout@v4
+
+      - name: Download the tested APK
+        uses: actions/download-artifact@v4
+        with:
+          name: yolo-onnx-camera-debug-apk
+          path: release-assets
+
       - name: Publish APK on the versioned GitHub Release
-        if: startsWith(github.ref, 'refs/tags/yolo-android-v')
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: jobigutenburg02/YOLO11n-ONNX-Android
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            android-app/app/build/outputs/apk/debug/app-debug.apk \
-            --title "YOLO ONNX Camera $GITHUB_REF_NAME" \
-            --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release-assets/app-debug.apk --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release-assets/app-debug.apk \
+              --title "YOLO ONNX Camera $GITHUB_REF_NAME" --generate-notes
+          fi
