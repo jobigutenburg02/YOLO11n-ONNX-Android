@@ -42,6 +42,8 @@ See the [Android application README](android-app/README.md) for the model input/
 
 ### Android App Demo
 
+[**Download Android APK — Latest Release**](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/releases/latest)
+
 ![YOLO Android real-time object detection demo](screenshots/yolo-android-demo.jpg)
 
 ## Run the notebooks on Google Colab
