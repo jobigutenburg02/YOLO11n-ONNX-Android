@@ -34,7 +34,7 @@ The [android-app/](android-app/) directory contains a Kotlin camera application 
 - **Model:** YOLO11n exported to ONNX, with a matching COCO label contract.
 - **Preprocessing and decoding:** RGB input, letterboxing, detection decoding, and class-aware non-maximum suppression.
 - **Runtime:** ONNX Runtime Mobile; camera frames are processed on-device.
-- **Build and tests:** [GitHub Actions workflow](.github/workflows/build-yolo-android.yml) builds the debug APK and runs the postprocessor unit tests.
+- **Build and tests:** [GitHub Actions workflow](.github/workflows/build-yolo-android.yml) runs JVM unit tests, an Android emulator smoke test, and builds the debug APK. On version tags, it publishes the tested APK as a GitHub Release asset.
 
 See the [Android application README](android-app/README.md) for the model input/output contract, Colab-to-device steps, local build instructions, troubleshooting, and licensing notes.
 
@@ -48,9 +48,10 @@ See the [Android performance validation procedure](docs/performance-validation.m
 - **Custom image preprocessing:** Implemented RGB conversion, aspect-ratio-preserving letterboxing, and input tensor preparation for a fixed 320 × 320 model input.
 - **Detection postprocessing:** Implemented raw output decoding, confidence filtering, and class-aware Non-Maximum Suppression (NMS).
 - **Model integrity checks:** Added SHA-256 verification and label-contract validation when importing the model bundle.
-- **Real-time camera integration:** Connected CameraX image analysis to on-device inference and rendered detection bounding boxes and class labels.
-- **Automated quality checks:** Configured GitHub Actions to run Kotlin unit tests and build the Android debug APK.
+- **Live camera integration:** Connected CameraX image analysis to on-device inference and rendered detection bounding boxes and class labels, using latest-frame backpressure.
+- **Automated quality checks:** Configured GitHub Actions to run Kotlin unit tests, launch the app in an Android emulator, and build the debug APK.
 - **Device-level profiling:** Instrumented preprocessing, ONNX inference, and postprocessing to measure pipeline latency on a physical Android device.
+- **Timing export:** Added bounded capture and CSV export for up to 1,000 recent detector timing samples.
 
 ### Project Structure
 
@@ -65,10 +66,12 @@ See the [Android performance validation procedure](docs/performance-validation.m
 │   ├── app/
 │   │   └── src/
 │   │       ├── main/
-│   │       └── test/
+│   │       ├── test/
+│   │       └── androidTest/
 │   └── README.md
 ├── docs/
-│   └── architecture.md
+│   ├── architecture.md
+│   └── performance-validation.md
 ├── screenshots/
 │   └── yolo-android-demo.jpg
 └── .github/
@@ -80,7 +83,7 @@ The repository is organized into five learning notebooks, a native Android infer
 
 ### Android App Demo
 
-[**Download Android APK — Latest Release**](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/latest)
+[**Download Android APK — v1.0.2**](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/download/yolo-android-v1.0.2/app-debug.apk) · [View release notes and checksum](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/tag/yolo-android-v1.0.2) · [Latest release](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/latest)
 
 [System architecture diagram](docs/architecture.md)
 
