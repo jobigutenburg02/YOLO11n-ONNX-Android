@@ -80,6 +80,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out source for GitHub CLI
+        uses: actions/checkout@v4
+
       - name: Download the tested APK
         uses: actions/download-artifact@v4
         with:
@@ -89,6 +92,7 @@ jobs:
       - name: Publish APK on the versioned GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: jobigutenburg02/YOLO11n-ONNX-Android
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" release-assets/app-debug.apk --clobber
