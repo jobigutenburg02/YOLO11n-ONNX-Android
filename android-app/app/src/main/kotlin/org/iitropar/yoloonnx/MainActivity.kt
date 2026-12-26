@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
@@ -20,21 +21,20 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.io.OutputStream
-import java.security.MessageDigest
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.zip.ZipInputStream
 
 class MainActivity : ComponentActivity() {
     private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val modelExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private lateinit var statusView: TextView
     private lateinit var cameraButton: Button
+    private lateinit var exportTimingButton: Button
+    private lateinit var clearTimingButton: Button
     private lateinit var overlayView: DetectionOverlayView
+    private val timingRecorder = InferenceTimingRecorder()
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var imageAnalysis: ImageAnalysis? = null
@@ -42,11 +42,19 @@ class MainActivity : ComponentActivity() {
     private var classNames: List<String> = emptyList()
     private var cameraRunning = false
     private var loadingModel = false
+    @Volatile
+    private var destroyed = false
+    private var activeModelFile: File? = null
     private val detectorLock = Any()
 
     private val modelPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) loadModelBundle(uri)
+        }
+
+    private val timingExporter =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+            if (uri != null) exportTimingCsv(uri)
         }
 
     private val cameraPermission =
@@ -105,6 +113,33 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(statusView)
 
+        val timingControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        exportTimingButton = Button(this).apply {
+            text = "Export timing CSV"
+            isEnabled = false
+            setOnClickListener { timingExporter.launch("yolo-inference-timings.csv") }
+        }
+        timingControls.addView(
+            exportTimingButton,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        clearTimingButton = Button(this).apply {
+            text = "Clear samples"
+            isEnabled = false
+            setOnClickListener {
+                timingRecorder.clear()
+                updateTimingControls()
+            }
+        }
+        timingControls.addView(
+            clearTimingButton,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        root.addView(timingControls)
+
         overlayView = DetectionOverlayView(this)
         root.addView(
             overlayView,
@@ -146,32 +181,51 @@ class MainActivity : ComponentActivity() {
         setStatus("Importing and checking the model bundle…")
 
         modelExecutor.execute {
+            var imported: ImportedModelBundle? = null
+            var newDetector: OnnxYoloDetector? = null
+            var installed = false
             try {
-                val imported = contentResolver.openInputStream(uri)?.use { input ->
+                imported = contentResolver.openInputStream(uri)?.use { input ->
                     readModelBundle(input)
                 } ?: error("The selected model bundle could not be opened.")
 
-                val newDetector = OnnxYoloDetector(
-                    imported.modelFile.absolutePath,
-                    imported.classNames,
-                    imported.confidenceThreshold,
-                    imported.iouThreshold,
-                    imported.maxDetections,
+                val model = requireNotNull(imported)
+                newDetector = OnnxYoloDetector(
+                    model.modelFile.absolutePath,
+                    model.contract.classNames,
+                    model.contract.confidenceThreshold,
+                    model.contract.iouThreshold,
+                    model.contract.maxDetections,
                 )
                 synchronized(detectorLock) {
+                    if (destroyed) {
+                        newDetector?.close()
+                        model.modelFile.delete()
+                        return@synchronized
+                    }
                     val oldDetector = detector
+                    val oldModelFile = activeModelFile
                     detector = newDetector
-                    classNames = imported.classNames
+                    activeModelFile = model.modelFile
+                    classNames = model.contract.classNames
+                    installed = true
                     oldDetector?.close()
+                    oldModelFile?.delete()
                 }
 
                 runOnUiThread {
+                    if (destroyed) return@runOnUiThread
                     loadingModel = false
-                    cameraButton.isEnabled = true
+                    cameraButton.isEnabled = detector != null
                     setStatus("Model ready: YOLO11n • 320 × 320 • 80 COCO classes • offline CPU inference")
                 }
             } catch (error: Exception) {
+                if (!installed) {
+                    newDetector?.close()
+                    imported?.modelFile?.delete()
+                }
                 runOnUiThread {
+                    if (destroyed) return@runOnUiThread
                     loadingModel = false
                     cameraButton.isEnabled = detector != null
                     setStatus("Model load failed: ${error.message ?: error.javaClass.simpleName}")
@@ -180,146 +234,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun readModelBundle(input: java.io.InputStream): ImportedModel {
-        val modelFile = File(cacheDir, "yolo11n-${SystemClock.elapsedRealtimeNanos()}.onnx")
-        val temporaryModel = File(cacheDir, "${modelFile.name}.pending")
-        var labels: ModelLabels? = null
-        var foundModel = false
-        var totalBytes = 0L
+    private fun readModelBundle(input: InputStream): ImportedModelBundle =
+        ModelBundleImporter(cacheDir, ::parseLabels).import(input)
 
-        try {
-            ZipInputStream(input.buffered()).use { archive ->
-                while (true) {
-                    val entry = archive.nextEntry ?: break
-                    if (entry.isDirectory) {
-                        archive.closeEntry()
-                        continue
-                    }
-
-                    when (entry.name) {
-                        MODEL_FILE_NAME -> {
-                            if (foundModel) error("The bundle contains a duplicate model entry.")
-                            temporaryModel.outputStream().use { output ->
-                                val copied = copyWithLimit(archive, output, MAX_MODEL_BYTES)
-                                totalBytes += copied
-                            }
-                            foundModel = true
-                        }
-
-                        LABELS_FILE_NAME -> {
-                            if (labels != null) error("The bundle contains duplicate labels.")
-                            val content = ByteArrayOutputStream()
-                            totalBytes += copyWithLimit(archive, content, MAX_LABEL_BYTES)
-                            labels = parseLabels(content.toString(Charsets.UTF_8.name()))
-                        }
-
-                        else -> error("Unexpected file in model bundle: ${entry.name}")
-                    }
-                    if (totalBytes > MAX_BUNDLE_BYTES) error("The model bundle is too large.")
-                    archive.closeEntry()
-                }
-            }
-        } catch (error: Exception) {
-            temporaryModel.delete()
-            throw error
-        }
-
-        if (!foundModel || !temporaryModel.isFile || temporaryModel.length() < MIN_MODEL_BYTES) {
-            temporaryModel.delete()
-            error("The ZIP must contain a valid $MODEL_FILE_NAME model.")
-        }
-        val verifiedLabels = labels
-        if (verifiedLabels == null) {
-            temporaryModel.delete()
-            error("The ZIP must contain $LABELS_FILE_NAME with the 80 COCO class names.")
-        }
-        val digest = MessageDigest.getInstance("SHA-256")
-        temporaryModel.inputStream().buffered().use { modelStream ->
-            val buffer = ByteArray(COPY_BUFFER_SIZE)
-            while (true) {
-                val count = modelStream.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        val actualHash = digest.digest().joinToString("") {
-            "%02x".format(it.toInt() and 0xFF)
-        }
-        if (actualHash != verifiedLabels.modelSha256) {
-            temporaryModel.delete()
-            error("The ONNX model fingerprint does not match its class-label contract.")
-        }
-        if (!temporaryModel.renameTo(modelFile)) {
-            temporaryModel.delete()
-            error("Could not save the selected ONNX model in the app's private storage.")
-        }
-        return ImportedModel(
-            modelFile = modelFile,
-            classNames = verifiedLabels.classNames,
-            confidenceThreshold = verifiedLabels.confidenceThreshold,
-            iouThreshold = verifiedLabels.iouThreshold,
-            maxDetections = verifiedLabels.maxDetections,
-        )
-    }
-
-    private fun parseLabels(json: String): ModelLabels {
+    private fun parseLabels(json: String): ModelBundleContract {
         require(json.length <= MAX_LABEL_BYTES) { "The class-label file is too large." }
         val root = JSONObject(json)
-        require(root.optString("architecture") == EXPECTED_ARCHITECTURE) {
-            "This app expects a YOLO11n COCO model bundle."
-        }
-        require(root.optInt("imgsz") == OnnxYoloDetector.INPUT_SIZE) {
-            "This app expects a model exported at ${OnnxYoloDetector.INPUT_SIZE} × " +
-                "${OnnxYoloDetector.INPUT_SIZE}."
-        }
-        require(root.optString("output_layout") == EXPECTED_OUTPUT_LAYOUT) {
-            "This app expects raw YOLO detection output with embedded NMS disabled."
-        }
         val namesObject = root.optJSONObject("names")
-            ?: error("The class-label file does not contain a names object.")
-        val classNames = (0 until YoloPostprocessor.COCO_CLASS_COUNT).map { index ->
-            require(namesObject.has(index.toString())) {
-                "The class-label file is missing COCO class $index."
+        val names = namesObject?.let { objectValue ->
+            buildMap<String, Any?> {
+                val keys = objectValue.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    put(key, objectValue.opt(key))
+                }
             }
-            namesObject.getString(index.toString())
         }
-        val modelSha256 = root.optString("onnx_sha256")
-        require(modelSha256.matches(Regex("[0-9a-f]{64}"))) {
-            "The class-label file does not contain a valid ONNX SHA-256 fingerprint."
-        }
-        val confidenceThreshold = root.optDouble("confidence_threshold", Double.NaN).toFloat()
-        val iouThreshold = root.optDouble("iou_threshold", Double.NaN).toFloat()
-        val maxDetections = root.optInt("max_detections", -1)
-        require(confidenceThreshold in 0f..1f && iouThreshold in 0f..1f) {
-            "The model contract contains invalid confidence or IoU thresholds."
-        }
-        require(maxDetections in 1..MAX_DETECTIONS) {
-            "The model contract requests an unsupported maximum detection count."
-        }
-        return ModelLabels(
-            classNames = classNames,
-            modelSha256 = modelSha256,
-            confidenceThreshold = confidenceThreshold,
-            iouThreshold = iouThreshold,
-            maxDetections = maxDetections,
+        return ModelBundleContract.parse(
+            mapOf(
+                "architecture" to root.opt("architecture"),
+                "imgsz" to root.opt("imgsz"),
+                "output_layout" to root.opt("output_layout"),
+                "names" to names,
+                "onnx_sha256" to root.opt("onnx_sha256"),
+                "confidence_threshold" to root.opt("confidence_threshold"),
+                "iou_threshold" to root.opt("iou_threshold"),
+                "max_detections" to root.opt("max_detections"),
+            ),
         )
-    }
-
-    private fun copyWithLimit(
-        input: InputStream,
-        output: OutputStream,
-        maximumBytes: Long,
-    ): Long {
-        val buffer = ByteArray(COPY_BUFFER_SIZE)
-        var total = 0L
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            total += count
-            require(total <= maximumBytes) { "A file in the bundle exceeds its size limit." }
-            output.write(buffer, 0, count)
-        }
-        return total
     }
 
     private fun requestCameraAndStart() {
@@ -381,25 +323,30 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun analyzeFrame(image: ImageProxy) {
+        var bitmap: Bitmap? = null
         try {
-            val bitmap = image.toUprightBitmap()
+            bitmap = image.toUprightBitmap()
+            val frameBitmap = requireNotNull(bitmap)
             val startedAt = SystemClock.elapsedRealtimeNanos()
             val result = synchronized(detectorLock) {
-                detector?.let { it.detect(bitmap) to classNames }
+                detector?.let { activeDetector ->
+                    FrameResult(activeDetector.detect(frameBitmap), classNames)
+                }
             }
             if (result == null) {
-                bitmap.recycle()
                 return
             }
-            val (detections, names) = result
-            val timing = synchronized(detectorLock) {
-                detector?.lastTiming
-            }
+            val detections = result.inference.detections
+            val names = result.classNames
+            val timing = result.inference.timing
+            timingRecorder.record(timing)
             val elapsedMs = (SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000f
+            val completedBitmap = requireNotNull(bitmap)
 
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
-                    overlayView.update(bitmap, detections, names)
+                    overlayView.update(completedBitmap, detections, names)
+                    updateTimingControls()
                     statusView.text = if (timing != null) {
                         String.format(
                             java.util.Locale.US,
@@ -419,9 +366,11 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 } else {
-                    bitmap.recycle()
+                    completedBitmap.recycle()
                 }
             }
+            // The UI callback now owns this bitmap and will display or recycle it.
+            bitmap = null
         } catch (error: Exception) {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
@@ -429,6 +378,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } finally {
+            bitmap?.takeUnless { it.isRecycled }?.recycle()
             image.close()
         }
     }
@@ -479,47 +429,59 @@ class MainActivity : ComponentActivity() {
         if (::statusView.isInitialized) statusView.text = message
     }
 
-    override fun onDestroy() {
-        stopCamera()
-        cameraExecutor.execute {
-            synchronized(detectorLock) {
-                detector?.close()
-                detector = null
+    private fun updateTimingControls() {
+        val hasSamples = timingRecorder.sampleCount() > 0
+        exportTimingButton.isEnabled = hasSamples
+        clearTimingButton.isEnabled = hasSamples
+    }
+
+    private fun exportTimingCsv(uri: android.net.Uri) {
+        modelExecutor.execute {
+            try {
+                val csv = timingRecorder.toCsv()
+                val output = contentResolver.openOutputStream(uri)
+                    ?: error("Could not open the selected destination for writing.")
+                output.bufferedWriter(Charsets.UTF_8).use { it.write(csv) }
+                runOnUiThread {
+                    if (!destroyed) Toast.makeText(this, "Timing CSV saved", Toast.LENGTH_SHORT).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (!destroyed) {
+                        Toast.makeText(
+                            this,
+                            "Could not export timings: ${error.message ?: error.javaClass.simpleName}",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
             }
+        }
+    }
+
+    override fun onDestroy() {
+        destroyed = true
+        stopCamera()
+        if (::overlayView.isInitialized) overlayView.clear()
+        synchronized(detectorLock) {
+            detector?.close()
+            detector = null
+            activeModelFile?.delete()
+            activeModelFile = null
         }
         cameraExecutor.shutdown()
         modelExecutor.shutdown()
         super.onDestroy()
     }
 
-    private data class ImportedModel(
-        val modelFile: File,
+    private data class FrameResult(
+        val inference: InferenceResult,
         val classNames: List<String>,
-        val confidenceThreshold: Float,
-        val iouThreshold: Float,
-        val maxDetections: Int,
-    )
-
-    private data class ModelLabels(
-        val classNames: List<String>,
-        val modelSha256: String,
-        val confidenceThreshold: Float,
-        val iouThreshold: Float,
-        val maxDetections: Int,
     )
 
     companion object {
         private const val SOURCE_URL =
             "https://github.com/tesla-is/Deploy-AI-SAIDE-IIT-Ropar/tree/main/android-app"
-        private const val MODEL_FILE_NAME = "yolo11n.onnx"
-        private const val LABELS_FILE_NAME = "yolo11n_labels.json"
-        private const val EXPECTED_ARCHITECTURE = "YOLO11n"
-        private const val EXPECTED_OUTPUT_LAYOUT = "BNC-or-BCN-raw-no-NMS"
-        private const val MIN_MODEL_BYTES = 100_000L
-        private const val MAX_MODEL_BYTES = 100L * 1024L * 1024L
         private const val MAX_LABEL_BYTES = 1024L * 1024L
-        private const val MAX_BUNDLE_BYTES = MAX_MODEL_BYTES + MAX_LABEL_BYTES
-        private const val MAX_DETECTIONS = 100
-        private const val COPY_BUFFER_SIZE = 16 * 1024
     }
 }

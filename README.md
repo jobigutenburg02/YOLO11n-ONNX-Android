@@ -40,6 +40,8 @@ See the [Android application README](android-app/README.md) for the model input/
 
 **Performance note:** The Fashion-MNIST benchmark in Notebook 04 measures classifier inference on its test environment. It is not a measurement of YOLO camera FPS or end-to-end Android latency. Actual camera throughput depends on the Android device and operating conditions.
 
+See the [Android performance validation procedure](docs/performance-validation.md) before collecting or comparing device measurements. The app can export its latest 1,000 detector timing samples as CSV; those samples exclude camera frame conversion and rendering.
+
 ### Technical Highlights
 
 - **End-to-end ONNX deployment:** Exported a pretrained YOLO11n model to ONNX and integrated it with ONNX Runtime Mobile in a native Android application.

@@ -1,6 +1,7 @@
 package org.iitropar.yoloonnx
 
 import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
@@ -20,6 +21,11 @@ internal data class InferenceTiming(
     val totalMs: Double,
 )
 
+internal data class InferenceResult(
+    val detections: List<Detection>,
+    val timing: InferenceTiming,
+)
+
 internal class OnnxYoloDetector(
     modelPath: String,
     private val classNames: List<String>,
@@ -37,10 +43,6 @@ internal class OnnxYoloDetector(
     private val outputName: String
     private val outputLayout: OutputLayout
     private val candidateCount: Int
-    @Volatile
-    var lastTiming: InferenceTiming? = null
-        private set
-
     init {
         require(classNames.size == YoloPostprocessor.COCO_CLASS_COUNT) {
             "The model bundle must contain exactly 80 COCO class names."
@@ -53,6 +55,9 @@ internal class OnnxYoloDetector(
 
         val inputInfo = session.inputInfo[inputName]?.info as? TensorInfo
             ?: error("The ONNX model input must be a tensor.")
+        require(inputInfo.type == OnnxJavaType.FLOAT) {
+            "Expected an FP32 model input; received ${inputInfo.type}."
+        }
         val inputShape = inputInfo.shape
         require(
             inputShape.contentEquals(longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()))
@@ -63,6 +68,9 @@ internal class OnnxYoloDetector(
 
         val outputInfo = session.outputInfo[outputName]?.info as? TensorInfo
             ?: error("The ONNX model output must be a tensor.")
+        require(outputInfo.type == OnnxJavaType.FLOAT) {
+            "Expected an FP32 model output; received ${outputInfo.type}."
+        }
         val outputShape = outputInfo.shape
         require(outputShape.size == 3 && outputShape[0] == 1L) {
             "Expected a batch-1 raw YOLO detection tensor; received ${outputShape.contentToString()}."
@@ -82,7 +90,7 @@ internal class OnnxYoloDetector(
     }
 
 
-    fun detect(bitmap: Bitmap): List<Detection> {
+    fun detect(bitmap: Bitmap): InferenceResult {
         val totalStart = System.nanoTime()
     
         val geometry = LetterboxGeometry.create(bitmap.width, bitmap.height)
@@ -125,14 +133,15 @@ internal class OnnxYoloDetector(
                 val totalMs =
                     (System.nanoTime() - totalStart) / 1_000_000.0
     
-                lastTiming = InferenceTiming(
-                    preprocessingMs = preprocessingMs,
-                    inferenceMs = inferenceMs,
-                    postprocessingMs = postprocessingMs,
-                    totalMs = totalMs,
+                InferenceResult(
+                    detections = decoded,
+                    timing = InferenceTiming(
+                        preprocessingMs = preprocessingMs,
+                        inferenceMs = inferenceMs,
+                        postprocessingMs = postprocessingMs,
+                        totalMs = totalMs,
+                    ),
                 )
-    
-                decoded
             }
     
             return detections

@@ -44,6 +44,8 @@ To build locally, open this `android-app/` directory in Android Studio with JDK 
 
 **GitHub Actions build:** add this project as `android-app/` in the session repository and add `.github/workflows/build-yolo-android.yml` at the repository root. Open **Actions → Build YOLO ONNX Android APK → Run workflow**. Download `app-debug.apk` from the completed run's **Artifacts** section. Artifacts expire according to GitHub's retention policy.
 
+The workflow runs JVM unit tests and an Android emulator smoke test. The smoke test confirms the activity launches, shows the model import prompt, and keeps camera start disabled until a model is loaded. It does not validate live inference or physical camera performance.
+
 **Permanent APK download:** after adding the workflow at the repository root, push a tag matching `yolo-android-v*`, for example `yolo-android-v1.0.1`. After the workflow succeeds, the APK is attached to the corresponding GitHub Release. Publish the corresponding source code with the release.
 
 ## Licensing and attribution
