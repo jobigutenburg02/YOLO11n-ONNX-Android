@@ -13,6 +13,13 @@ import java.nio.FloatBuffer
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+internal data class InferenceTiming(
+    val preprocessingMs: Double,
+    val inferenceMs: Double,
+    val postprocessingMs: Double,
+    val totalMs: Double,
+)
+
 internal class OnnxYoloDetector(
     modelPath: String,
     private val classNames: List<String>,
@@ -30,6 +37,9 @@ internal class OnnxYoloDetector(
     private val outputName: String
     private val outputLayout: OutputLayout
     private val candidateCount: Int
+    @Volatile
+    var lastTiming: InferenceTiming? = null
+        private set
 
     init {
         require(classNames.size == YoloPostprocessor.COCO_CLASS_COUNT) {
@@ -71,16 +81,32 @@ internal class OnnxYoloDetector(
             .toInt()
     }
 
+
     fun detect(bitmap: Bitmap): List<Detection> {
+        val totalStart = System.nanoTime()
+    
         val geometry = LetterboxGeometry.create(bitmap.width, bitmap.height)
+    
+        val preprocessStart = System.nanoTime()
         val input = createInputTensor(bitmap, geometry)
+        val preprocessingMs =
+            (System.nanoTime() - preprocessStart) / 1_000_000.0
+    
         try {
-            val inputValues = mapOf(inputName to input)
-            session.run(inputValues).use { result ->
+            val inferenceStart = System.nanoTime()
+    
+            val detections = session.run(mapOf(inputName to input)).use { result ->
+                val inferenceMs =
+                    (System.nanoTime() - inferenceStart) / 1_000_000.0
+    
+                val postprocessStart = System.nanoTime()
+    
                 val output = result.get(0) as? OnnxTensor
                     ?: error("The ONNX model output is not a tensor.")
+    
                 val featureRows = output.asFeatureRows()
-                return YoloPostprocessor.decode(
+    
+                val decoded = YoloPostprocessor.decode(
                     featureRows = featureRows,
                     inputSize = INPUT_SIZE,
                     paddingLeft = geometry.paddingLeft,
@@ -92,11 +118,29 @@ internal class OnnxYoloDetector(
                     iouThreshold = iouThreshold,
                     maxDetections = maxDetections,
                 )
+    
+                val postprocessingMs =
+                    (System.nanoTime() - postprocessStart) / 1_000_000.0
+    
+                val totalMs =
+                    (System.nanoTime() - totalStart) / 1_000_000.0
+    
+                lastTiming = InferenceTiming(
+                    preprocessingMs = preprocessingMs,
+                    inferenceMs = inferenceMs,
+                    postprocessingMs = postprocessingMs,
+                    totalMs = totalMs,
+                )
+    
+                decoded
             }
+    
+            return detections
         } finally {
             input.close()
         }
     }
+
 
     private fun createInputTensor(bitmap: Bitmap, geometry: LetterboxGeometry): OnnxTensor {
         val resized = Bitmap.createScaledBitmap(
