@@ -14,17 +14,7 @@ The Android application performs image preprocessing, model inference, detection
 
 **Key outcome:** A working Android object detection application backed by a documented ONNX deployment pipeline and reproducible build workflow.
 
-## Model Conversion, ONNX Runtime & Edge AI
-
-Hands-on learning materials for the **DeployAI Winter School 2026**, School of AI & Data Engineering, **IIT Ropar**.
-
-**Session facilitator:** Rahul Pathak
-
-This repository explores model interoperability and deployment: training a PyTorch image classifier, exporting it to ONNX, validating predictions, benchmarking inference, and extending the workflow to on-device object detection on Android.
-
-> Workshop attribution and original learning materials are retained. See the relevant licences and notices before redistributing source code, pretrained weights, or derived artifacts.
-
-## Learning path
+## Notebooks
 
 | Notebook | Topics |
 |---|---|
