@@ -36,6 +36,10 @@ See the [Android application README](android-app/README.md) for the model input/
 
 **Performance note:** The Fashion-MNIST benchmark in Notebook 04 measures classifier inference on its test environment. It is not a measurement of YOLO camera FPS or end-to-end Android latency. Actual camera throughput depends on the Android device and operating conditions.
 
+### Android App Demo
+
+![YOLO Android real-time object detection demo](screenshots/yolo-android-demo.png)
+
 ## Run the notebooks on Google Colab
 
 The notebooks are designed for Google Colab CPU runtimes.
