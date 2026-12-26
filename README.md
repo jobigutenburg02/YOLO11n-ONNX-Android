@@ -1,5 +1,9 @@
 # Deploy-AI-SAIDE-IIT-Ropar
 
+[![Android CI](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/actions/workflows/build-yolo-android.yml/badge.svg?branch=portfolio-improvements)](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/actions/workflows/build-yolo-android.yml)
+
+[![Latest Release](https://img.shields.io/github/v/release/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar?label=Android%20APK)](https://github.com/jobigutenburg02/Deploy-AI-SAIDE-IIT-Ropar/releases/latest)
+
 ## Model Conversion, ONNX Runtime & Edge AI
 
 Hands-on learning materials for the **DeployAI Winter School 2026**, School of AI & Data Engineering, **IIT Ropar**.
