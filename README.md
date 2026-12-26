@@ -46,6 +46,39 @@ See the [Android application README](android-app/README.md) for the model input/
 
 ![YOLO Android real-time object detection demo](screenshots/yolo-android-demo.jpg)
 
+### Real-device validation
+
+The Android application was installed and tested on a **OPPO Reno7 Z 5G (Snapdragon 695, 8 GB RAM)**.
+
+- **Model:** YOLO11n ONNX, 320 × 320 input
+- **Runtime:** ONNX Runtime Mobile, CPU inference
+- **Camera:** Live CameraX image analysis
+- **Result:** Model bundle loaded successfully and object detections with bounding boxes and class labels were displayed.
+
+#### Inference timing
+
+Five warmed-up pipeline timing samples were collected on the device:
+
+| Measurement | Result |
+|---|---:|
+| Average total pipeline time | 64.1 ms |
+| Median total pipeline time | 62.2 ms |
+| Fastest sample | 60.5 ms |
+| Slowest sample | 71.8 ms |
+
+One representative stage breakdown was:
+
+| Stage | Time |
+|---|---:|
+| Preprocessing | 4.9 ms |
+| ONNX inference | 66.1 ms |
+| Postprocessing | 1.4 ms |
+| Total | 72.3 ms |
+
+**Observation:** ONNX inference was the dominant measured stage, accounting for approximately 91% of the representative pipeline time.
+
+These measurements describe model pipeline latency, not measured camera FPS. Results are specific to this device and test conditions; they are not a cross-device performance guarantee.
+
 ## Run the notebooks on Google Colab
 
 The notebooks are designed for Google Colab CPU runtimes.
