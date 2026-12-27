@@ -73,7 +73,7 @@ See the [Android performance validation procedure](docs/performance-validation.m
 │   ├── architecture.md
 │   └── performance-validation.md
 ├── screenshots/
-│   └── yolo-android-demo.jpg
+│   └── yolo-android-demo-v1.0.2.jpg
 └── .github/
     └── workflows/
         └── build-yolo-android.yml
