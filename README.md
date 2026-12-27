@@ -125,11 +125,12 @@ These are detector-call timings from one capture. They exclude camera-frame conv
 
 ## Run the notebooks on Google Colab
 
-The notebooks are designed for Google Colab CPU runtimes.
+The notebooks are based on the original DeployAI Winter School 2026 workshop repository, which I forked and extended with additional ONNX conversion, benchmarking, and Android deployment material.
 
 1. Open [Google Colab](https://colab.research.google.com/).
 2. Select **File → Open notebook → GitHub**.
-3. Enter the original workshop repository URL: https://github.com/tesla-is/Deploy-AI-SAIDE-IIT-Ropar.
+3. Enter my forked repository URL:
+   https://github.com/jobigutenburg02/YOLO11n-ONNX-Android
 4. Choose a notebook and save a copy to Drive if you want to retain edits.
 5. Select **Runtime → Change runtime type → CPU / no accelerator**.
 6. Run cells from top to bottom.
