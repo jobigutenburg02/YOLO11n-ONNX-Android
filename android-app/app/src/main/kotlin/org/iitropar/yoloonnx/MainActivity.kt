@@ -20,6 +20,9 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -65,15 +68,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.enableEdgeToEdge(window)
         buildInterface()
     }
 
     private fun buildInterface() {
         val density = resources.displayMetrics.density
+        val horizontalPadding = (16 * density).toInt()
+        val topPadding = (12 * density).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((16 * density).toInt(), (12 * density).toInt(), (16 * density).toInt(), 0)
+            setPadding(horizontalPadding, topPadding, horizontalPadding, 0)
             setBackgroundColor(android.graphics.Color.rgb(18, 22, 30))
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val safeInsets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.setPadding(
+                horizontalPadding + safeInsets.left,
+                topPadding + safeInsets.top,
+                horizontalPadding + safeInsets.right,
+                safeInsets.bottom,
+            )
+            windowInsets
         }
 
         val title = TextView(this).apply {
@@ -157,6 +175,11 @@ class MainActivity : ComponentActivity() {
         root.addView(legal)
 
         setContentView(root)
+        WindowCompat.getInsetsController(window, root).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        ViewCompat.requestApplyInsets(root)
     }
 
     private fun showLicenseNotice() {
@@ -481,7 +504,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val SOURCE_URL =
-            "https://github.com/tesla-is/Deploy-AI-SAIDE-IIT-Ropar/tree/main/android-app"
+            "https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/tree/main/android-app"
         private const val MAX_LABEL_BYTES = 1024L * 1024L
     }
 }

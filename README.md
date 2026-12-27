@@ -83,7 +83,7 @@ The repository is organized into five learning notebooks, a native Android infer
 
 ### Android App Demo
 
-[**Download Android APK — v1.0.2**](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/download/yolo-android-v1.0.2/app-debug.apk) · [View release notes and checksum](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/tag/yolo-android-v1.0.2) · [Latest release](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/latest)
+[**Download ABI-specific debug APKs — v1.0.3**](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/tag/yolo-android-v1.0.3) · [Latest release](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/latest)
 
 [System architecture diagram](docs/architecture.md)
 
@@ -100,7 +100,7 @@ The Android application was installed and tested on a **OPPO Reno7 Z 5G (Snapdra
 
 #### Inference timing
 
-One 100-frame detector timing capture was collected on the device after warm-up:
+One exploratory 100-frame detector timing capture was collected on the device after warm-up. This is not the repeated-run validation procedure below; p90 is not reported:
 
 | Measurement | Result |
 |---|---:|
@@ -166,8 +166,8 @@ The classifier notebooks use [Fashion-MNIST](https://github.com/zalandoresearch/
 
 ## Attribution and licensing
 
-This repository contains workshop material associated with the DeployAI Winter School 2026 at IIT Ropar. Preserve the original attribution when using or adapting the workshop materials.
+This repository is maintained by [jobigutenburg02](https://github.com/jobigutenburg02) and is a fork of the [DeployAI Winter School 2026 workshop repository](https://github.com/tesla-is/Deploy-AI-SAIDE-IIT-Ropar). It retains workshop material and its original attribution. The main extension in this fork is the YOLO11n ONNX deployment path: Notebook 05, the Android application, and its build and performance documentation. The detector uses pretrained YOLO11n weights; this project does not train or fine-tune YOLO11n.
 
-The Android demonstration includes its own [licensing and attribution notes](android-app/README.md#licensing-and-attribution). In particular, the pretrained Ultralytics model and Ultralytics software have separate licensing terms; review the upstream [Ultralytics licence](https://www.ultralytics.com/license) before redistribution or use beyond the stated educational/open-source scope. See the repository [LICENSE](LICENSE) for the applicable source-code licence.
+License scope is split by directory: the repository-level [LICENSE](LICENSE) is GPL-3.0, while [`android-app/LICENSE`](android-app/LICENSE) is AGPL-3.0 for the Android application. The pretrained Ultralytics model and Ultralytics software have separate licensing terms; review the upstream [Ultralytics licence](https://www.ultralytics.com/license) before redistribution or use beyond the stated educational/open-source scope. The [Android application README](android-app/README.md#licensing-and-attribution) preserves its contributor credit and explains its app-specific notices.
 
 > Correctness is a requirement. Performance is an experiment.

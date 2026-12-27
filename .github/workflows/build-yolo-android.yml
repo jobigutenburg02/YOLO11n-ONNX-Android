@@ -55,7 +55,7 @@ jobs:
       - name: Run Android emulator smoke test
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_2
@@ -64,11 +64,11 @@ jobs:
           working-directory: android-app
           script: gradle connectedDebugAndroidTest
 
-      - name: Upload downloadable debug APK
+      - name: Upload downloadable debug APKs
         uses: actions/upload-artifact@v4
         with:
-          name: yolo-onnx-camera-debug-apk
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          name: yolo-onnx-camera-debug-apks
+          path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -83,10 +83,10 @@ jobs:
       - name: Check out source for GitHub CLI
         uses: actions/checkout@v4
 
-      - name: Download the tested APK
+      - name: Download the tested APKs
         uses: actions/download-artifact@v4
         with:
-          name: yolo-onnx-camera-debug-apk
+          name: yolo-onnx-camera-debug-apks
           path: release-assets
 
       - name: Publish APK on the versioned GitHub Release
@@ -95,8 +95,8 @@ jobs:
           GH_REPO: jobigutenburg02/YOLO11n-ONNX-Android
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" release-assets/app-debug.apk --clobber
+            gh release upload "$GITHUB_REF_NAME" release-assets/*.apk --clobber
           else
-            gh release create "$GITHUB_REF_NAME" release-assets/app-debug.apk \
+            gh release create "$GITHUB_REF_NAME" release-assets/*.apk \
               --title "YOLO ONNX Camera $GITHUB_REF_NAME" --generate-notes
           fi

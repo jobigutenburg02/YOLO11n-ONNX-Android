@@ -2,6 +2,8 @@
 
 Copyright (C) 2026 Rahul Pathak and project contributors.
 
+This Android application is the deployment extension in the [YOLO11n-ONNX-Android fork](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android), maintained by [jobigutenburg02](https://github.com/jobigutenburg02), of the [DeployAI Winter School workshop repository](https://github.com/tesla-is/Deploy-AI-SAIDE-IIT-Ropar). The existing workshop and contributor credit is preserved; the fork adds the YOLO11n ONNX-to-Android workflow, app integration, and build documentation. The app uses pretrained YOLO11n weights and does not fine-tune the detector.
+
 A classroom demonstration of model interoperability with a pretrained Ultralytics YOLO11n object detector.
 
 Students export the model to ONNX in Google Colab, compare detections with the original PyTorch model, download a model bundle, and load it into an Android camera application powered by ONNX Runtime. Inference is performed locally on the Android device; no image frames are uploaded to a server.
@@ -10,14 +12,14 @@ Students export the model to ONNX in Google Colab, compare detections with the o
 
 - [`05_yolo_android_colab.ipynb`](../05_yolo_android_colab.ipynb) - demonstrate a pretrained detector, export it to ONNX, verify model outputs, and download `yolo11n_android_bundle.zip`.
 - `app/` - Kotlin Android camera app using CameraX and ONNX Runtime Mobile.
-- `.github/workflows/build-yolo-android.yml` - run JVM unit tests and an Android emulator smoke test, build the debug APK, and publish it as a workflow artifact and as a release asset for version tags.
+- `.github/workflows/build-yolo-android.yml` - run JVM unit tests and an Android emulator smoke test, build ABI-specific debug APKs, and publish them as workflow artifacts and release assets for version tags.
 
 ## Classroom workflow
 
 1. Open `05_yolo_android_colab.ipynb` in Google Colab and use the CPU runtime. The notebook downloads the public pretrained checkpoint, runs object detection on a selected image, exports the ONNX model, and checks its predictions.
 2. Download `yolo11n_android_bundle.zip` from Colab. It contains the ONNX model and its matching COCO class-label contract.
-3. Download [YOLO ONNX Camera v1.0.2](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/tag/yolo-android-v1.0.2), or build the current branch with **Build YOLO ONNX Android APK** in the repository's Actions tab.
-4. Download `app-debug.apk` from the release page or from a successful workflow run's artifacts.
+3. Download [YOLO ONNX Camera v1.0.3](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/tag/yolo-android-v1.0.3), or build the current branch with **Build YOLO ONNX Android APK** in the repository's Actions tab.
+4. Download the APK for the device ABI from the release page or workflow artifact: `arm64-v8a` for most current phones, `armeabi-v7a` for 32-bit ARM devices, or `x86_64` for emulators and compatible devices.
 5. Install the APK on an Android 8.0 (API 26) or newer phone. Android may ask you to allow installation from the browser or file manager that opened the APK.
 6. Open **YOLO ONNX Camera**, choose **Load model bundle**, and select `yolo11n_android_bundle.zip`. Allow camera access and choose **Start camera**.
 
@@ -40,11 +42,13 @@ Camera throughput depends on the phone and thermal state. This is a live **lates
 
 The Colab notebook and Android app are independent: you do not need Android Studio to run the notebook, and students do not need Android Studio to install a released APK.
 
-To build locally, open this `android-app/` directory in Android Studio with JDK 17 and Android SDK 36. Or build in GitHub Actions; the workflow installs the required toolchain. The build downloads dependencies from Google's Maven and Maven Central repositories.
+To build locally, open this `android-app/` directory in Android Studio with JDK 17 and Android SDK 36. Or build in GitHub Actions; the workflow installs the required toolchain. The build downloads dependencies from Google's Maven and Maven Central repositories. The APK output is split by CPU ABI so each download contains only the matching ONNX Runtime native libraries; the model bundle remains separate.
 
-**GitHub Actions build:** open **Actions → Build YOLO ONNX Android APK → Run workflow**. The workflow runs unit tests, an emulator smoke test, and builds the debug APK. Download `app-debug.apk` from the completed run's **Artifacts** section. Artifacts expire according to GitHub's retention policy.
+**GitHub Actions build:** open **Actions → Build YOLO ONNX Android APK → Run workflow**. The workflow runs JVM unit tests, an emulator smoke test, and builds `armeabi-v7a`, `arm64-v8a`, and `x86_64` debug APKs. The smoke test checks that the activity launches, the model-import prompt appears, and camera start stays disabled before a model is loaded; it does not run model inference or measure camera performance. Download the `yolo-onnx-camera-debug-apks` artifact and install the APK matching the device ABI. Artifacts expire according to GitHub's retention policy.
 
-**Versioned APK release:** push a tag matching `yolo-android-v*`, for example `yolo-android-v1.0.3`. After the workflow succeeds, it creates the corresponding GitHub Release and attaches the tested APK. The current release is [v1.0.2](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/tag/yolo-android-v1.0.2).
+The attached APKs are debug-signed demo builds for classroom use. They are not a production signing or Google Play release package.
+
+**Versioned APK release:** push a tag matching `yolo-android-v*`, for example `yolo-android-v1.0.3`. After the workflow succeeds, it creates the corresponding GitHub Release and attaches the tested ABI-specific APKs. The next release will be [v1.0.3](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/tag/yolo-android-v1.0.3).
 
 ## Licensing and attribution
 
