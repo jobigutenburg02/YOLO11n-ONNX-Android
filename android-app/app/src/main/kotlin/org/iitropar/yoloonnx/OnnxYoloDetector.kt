@@ -9,6 +9,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.io.Closeable
 import java.nio.FloatBuffer
 import kotlin.math.min
@@ -34,24 +37,59 @@ internal class OnnxYoloDetector(
     private val maxDetections: Int,
 ) : Closeable {
     private val environment = OrtEnvironment.getEnvironment()
-    private val sessionOptions = OrtSession.SessionOptions().apply {
-        setIntraOpNumThreads(2)
-        setInterOpNumThreads(1)
-    }
-    private val session = environment.createSession(modelPath, sessionOptions)
-    private val inputName: String
-    private val outputName: String
+    // Owned by the single analyzer. Neither the tensors nor their backing memory escape.
+    private val pixels = IntArray(PLANE)
+    private val rgb = FloatArray(3 * PLANE)
+    private val inputBuffer = directFloats(rgb.size)
+    private val outputBuffer = directFloats(FEATURE_COUNT * CANDIDATES)
+    private val rows = Array(FEATURE_COUNT) { FloatArray(CANDIDATES) }
+    private val letterbox = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
+    private val canvas = Canvas(letterbox)
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val destination = Rect()
+    private val session: OrtSession
+    private val input: OnnxTensor
+    private val output: OnnxTensor
+    private val inputs: Map<String, OnnxTensor>
+    private val outputs: Map<String, OnnxTensor>
     private val outputLayout: OutputLayout
-    private val candidateCount: Int
+
     init {
+        session = OrtSession.SessionOptions().use { options ->
+            options.setIntraOpNumThreads(2)
+            options.setInterOpNumThreads(1)
+            environment.createSession(modelPath, options)
+        }
+        try {
+            outputLayout = validateModel()
+            input = OnnxTensor.createTensor(
+                environment, inputBuffer, longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()),
+            )
+            try {
+                val shape = (session.outputInfo.values.first().info as TensorInfo).shape
+                output = OnnxTensor.createTensor(environment, outputBuffer, shape)
+            } catch (failure: Throwable) {
+                input.close()
+                throw failure
+            }
+        } catch (failure: Throwable) {
+            session.close()
+            letterbox.recycle()
+            throw failure
+        }
+        inputs = mapOf(session.inputNames.first() to input)
+        outputs = mapOf(session.outputNames.first() to output)
+    }
+
+    private fun validateModel(): OutputLayout {
         require(classNames.size == YoloPostprocessor.COCO_CLASS_COUNT) {
             "The model bundle must contain exactly 80 COCO class names."
         }
         require(session.inputNames.size == 1 && session.outputNames.size == 1) {
             "Expected one model input and one model output."
         }
-        inputName = session.inputNames.first()
-        outputName = session.outputNames.first()
+        val inputName = session.inputNames.first()
+        val outputName = session.outputNames.first()
 
         val inputInfo = session.inputInfo[inputName]?.info as? TensorInfo
             ?: error("The ONNX model input must be a tensor.")
@@ -75,165 +113,79 @@ internal class OnnxYoloDetector(
         require(outputShape.size == 3 && outputShape[0] == 1L) {
             "Expected a batch-1 raw YOLO detection tensor; received ${outputShape.contentToString()}."
         }
-        outputLayout = when {
-            outputShape[1] == FEATURE_COUNT.toLong() && outputShape[2] > 0L ->
+        return when {
+            outputShape[1] == FEATURE_COUNT.toLong() && outputShape[2] == CANDIDATES.toLong() ->
                 OutputLayout.FEATURES_FIRST
-            outputShape[2] == FEATURE_COUNT.toLong() && outputShape[1] > 0L ->
+            outputShape[2] == FEATURE_COUNT.toLong() && outputShape[1] == CANDIDATES.toLong() ->
                 OutputLayout.CANDIDATES_FIRST
             else -> error(
-                "Expected an output with 84 features (4 box values and 80 COCO scores); " +
+                "Expected an output with 2100 candidates and 84 features (4 box values and 80 COCO scores); " +
                     "received ${outputShape.contentToString()}."
             )
         }
-        candidateCount = outputShape[if (outputLayout == OutputLayout.FEATURES_FIRST) 2 else 1]
-            .toInt()
     }
-
 
     fun detect(bitmap: Bitmap): InferenceResult {
-        val totalStart = System.nanoTime()
-    
+        val start = System.nanoTime()
         val geometry = LetterboxGeometry.create(bitmap.width, bitmap.height)
-    
-        val preprocessStart = System.nanoTime()
-        val input = createInputTensor(bitmap, geometry)
-        val preprocessingMs =
-            (System.nanoTime() - preprocessStart) / 1_000_000.0
-    
-        try {
-            val inferenceStart = System.nanoTime()
-    
-            val detections = session.run(mapOf(inputName to input)).use { result ->
-                val inferenceMs =
-                    (System.nanoTime() - inferenceStart) / 1_000_000.0
-    
-                val postprocessStart = System.nanoTime()
-    
-                val output = result.get(0) as? OnnxTensor
-                    ?: error("The ONNX model output is not a tensor.")
-    
-                val featureRows = output.asFeatureRows()
-    
-                val decoded = YoloPostprocessor.decode(
-                    featureRows = featureRows,
-                    inputSize = INPUT_SIZE,
-                    paddingLeft = geometry.paddingLeft,
-                    paddingTop = geometry.paddingTop,
-                    scale = geometry.scale,
-                    originalWidth = bitmap.width,
-                    originalHeight = bitmap.height,
-                    confidenceThreshold = confidenceThreshold,
-                    iouThreshold = iouThreshold,
-                    maxDetections = maxDetections,
-                )
-    
-                val postprocessingMs =
-                    (System.nanoTime() - postprocessStart) / 1_000_000.0
-    
-                val totalMs =
-                    (System.nanoTime() - totalStart) / 1_000_000.0
-    
-                InferenceResult(
-                    detections = decoded,
-                    timing = InferenceTiming(
-                        preprocessingMs = preprocessingMs,
-                        inferenceMs = inferenceMs,
-                        postprocessingMs = postprocessingMs,
-                        totalMs = totalMs,
-                    ),
-                )
+        prepareInput(bitmap, geometry)
+        val prepared = System.nanoTime()
+        // Pinned outputs belong to the caller. Closing the Result leaves them reusable.
+        session.run(inputs, outputs).use { }
+        val inferred = System.nanoTime()
+        outputBuffer.rewind()
+        if (outputLayout == OutputLayout.FEATURES_FIRST) {
+            for (row in rows) outputBuffer.get(row)
+        } else {
+            for (candidate in 0 until CANDIDATES) {
+                for (row in rows) row[candidate] = outputBuffer.get()
             }
-    
-            return detections
-        } finally {
-            input.close()
         }
-    }
-
-
-    private fun createInputTensor(bitmap: Bitmap, geometry: LetterboxGeometry): OnnxTensor {
-        val resized = Bitmap.createScaledBitmap(
-            bitmap,
-            geometry.resizedWidth,
-            geometry.resizedHeight,
-            true,
+        val detections = YoloPostprocessor.decode(
+            rows, INPUT_SIZE, geometry.paddingLeft, geometry.paddingTop, geometry.scale,
+            bitmap.width, bitmap.height, confidenceThreshold, iouThreshold, maxDetections,
         )
-        val letterboxed = Bitmap.createBitmap(INPUT_SIZE, INPUT_SIZE, Bitmap.Config.ARGB_8888)
-        try {
-            val canvas = Canvas(letterboxed)
-            canvas.drawColor(Color.rgb(PADDING_VALUE, PADDING_VALUE, PADDING_VALUE))
-            canvas.drawBitmap(
-                resized,
-                geometry.paddingLeft.toFloat(),
-                geometry.paddingTop.toFloat(),
-                Paint(Paint.FILTER_BITMAP_FLAG),
-            )
-        } finally {
-            if (resized !== bitmap) resized.recycle()
-        }
-
-        try {
-            val pixels = IntArray(INPUT_SIZE * INPUT_SIZE)
-            letterboxed.getPixels(
-                pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE,
-            )
-            val planeSize = INPUT_SIZE * INPUT_SIZE
-            val input = FloatArray(3 * planeSize)
-            for (index in pixels.indices) {
-                val pixel = pixels[index]
-                input[index] = Color.red(pixel) / 255f
-                input[planeSize + index] = Color.green(pixel) / 255f
-                input[2 * planeSize + index] = Color.blue(pixel) / 255f
-            }
-            return OnnxTensor.createTensor(
-                environment,
-                FloatBuffer.wrap(input),
-                longArrayOf(1, 3, INPUT_SIZE.toLong(), INPUT_SIZE.toLong()),
-            )
-        } finally {
-            letterboxed.recycle()
-        }
+        val end = System.nanoTime()
+        return InferenceResult(
+            detections,
+            InferenceTiming(
+                (prepared - start) / 1e6, (inferred - prepared) / 1e6,
+                (end - inferred) / 1e6, (end - start) / 1e6,
+            ),
+        )
     }
 
-    private fun OnnxTensor.asFeatureRows(): Array<FloatArray> {
-        val batch = value as? Array<*>
-            ?: error("Expected a rank-3 batch tensor in the ONNX output.")
-        require(batch.size == 1) { "Expected exactly one output batch." }
-        val matrix = batch[0] as? Array<*>
-            ?: error("Expected a rank-3 output matrix.")
-        val firstRow = matrix.firstOrNull() as? FloatArray
-            ?: error("Expected float32 YOLO detection output.")
-
-        val rows = when (outputLayout) {
-            OutputLayout.FEATURES_FIRST -> {
-                require(matrix.size == FEATURE_COUNT && firstRow.size == candidateCount) {
-                    "ONNX output changed shape after the model was loaded."
-                }
-                Array(FEATURE_COUNT) { row ->
-                    matrix[row] as? FloatArray
-                        ?: error("Expected float32 features in the ONNX output.")
-                }
-            }
-
-            OutputLayout.CANDIDATES_FIRST -> {
-                require(matrix.size == candidateCount && firstRow.size == FEATURE_COUNT) {
-                    "ONNX output changed shape after the model was loaded."
-                }
-                Array(FEATURE_COUNT) { feature ->
-                    FloatArray(candidateCount) { candidate ->
-                        val row = matrix[candidate] as? FloatArray
-                            ?: error("Expected float32 candidates in the ONNX output.")
-                        row[feature]
-                    }
-                }
-            }
+    private fun prepareInput(bitmap: Bitmap, geometry: LetterboxGeometry) {
+        destination.set(
+            geometry.paddingLeft, geometry.paddingTop,
+            geometry.paddingLeft + geometry.resizedWidth,
+            geometry.paddingTop + geometry.resizedHeight,
+        )
+        canvas.drawColor(Color.rgb(PADDING_VALUE, PADDING_VALUE, PADDING_VALUE))
+        canvas.drawBitmap(bitmap, null, destination, paint)
+        letterbox.getPixels(pixels, 0, INPUT_SIZE, 0, 0, INPUT_SIZE, INPUT_SIZE)
+        for (i in pixels.indices) {
+            val pixel = pixels[i]
+            rgb[i] = Color.red(pixel) / 255f
+            rgb[PLANE + i] = Color.green(pixel) / 255f
+            rgb[2 * PLANE + i] = Color.blue(pixel) / 255f
         }
-        return rows
+        inputBuffer.rewind()
+        inputBuffer.put(rgb)
+        inputBuffer.rewind()
     }
 
     override fun close() {
-        session.close()
-        sessionOptions.close()
+        try {
+            output.close()
+        } finally {
+            try {
+                input.close()
+            } finally {
+                session.close()
+                letterbox.recycle()
+            }
+        }
     }
 
     private data class LetterboxGeometry(
@@ -267,6 +219,11 @@ internal class OnnxYoloDetector(
 
     companion object {
         const val INPUT_SIZE = 320
+        private const val PLANE = INPUT_SIZE * INPUT_SIZE
+        private const val CANDIDATES = 2100 // 40² + 20² + 10², as exported by Notebook 05.
+        private fun directFloats(count: Int): FloatBuffer =
+            ByteBuffer.allocateDirect(count * Float.SIZE_BYTES).order(ByteOrder.nativeOrder()).asFloatBuffer()
+
         private const val FEATURE_COUNT = 84
         private const val PADDING_VALUE = 114
     }

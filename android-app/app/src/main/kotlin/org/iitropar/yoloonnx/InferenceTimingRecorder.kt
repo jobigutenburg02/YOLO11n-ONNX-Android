@@ -23,10 +23,11 @@ internal class InferenceTimingRecorder(private val capacity: Int = DEFAULT_CAPAC
         samples.clear()
     }
 
-    @Synchronized
-    fun toCsv(): String = buildString {
+    fun toCsv(): String = formatCsv(synchronized(this) { samples.toList() })
+
+    private fun formatCsv(snapshot: List<InferenceTiming>): String = buildString {
         appendLine("sample,total_ms,preprocessing_ms,inference_ms,postprocessing_ms")
-        samples.forEachIndexed { index, timing ->
+        snapshot.forEachIndexed { index, timing ->
             appendLine(
                 String.format(
                     Locale.US,

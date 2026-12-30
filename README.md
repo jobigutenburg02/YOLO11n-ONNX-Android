@@ -1,6 +1,6 @@
 # YOLO11n-ONNX-Android
 
-[![Android CI](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/actions/workflows/build-yolo-android.yml/badge.svg?branch=portfolio-improvements)](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/actions/workflows/build-yolo-android.yml)
+[![Android CI](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/actions/workflows/build-yolo-android.yml/badge.svg?branch=main)](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/actions/workflows/build-yolo-android.yml)
 
 [![Latest Release](https://img.shields.io/github/v/release/jobigutenburg02/YOLO11n-ONNX-Android?label=Android%20APK)](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/releases/latest)
 
@@ -30,7 +30,7 @@ The first four notebooks introduce conversion and benchmarking with Fashion-MNIS
 
 The [android-app/](android-app/) directory contains a Kotlin camera application that runs ONNX Runtime Mobile inference locally on an Android device.
 
-- **Camera pipeline:** CameraX image analysis.
+- **Camera pipeline:** CameraX Preview and latest-frame ImageAnalysis.
 - **Model:** YOLO11n exported to ONNX, with a matching COCO label contract.
 - **Preprocessing and decoding:** RGB input, letterboxing, detection decoding, and class-aware non-maximum suppression.
 - **Runtime:** ONNX Runtime Mobile; camera frames are processed on-device.
@@ -44,11 +44,13 @@ See the [Android performance validation procedure](docs/performance-validation.m
 
 ### Technical Highlights
 
-- **End-to-end ONNX deployment:** Exported a pretrained YOLO11n model to ONNX and integrated it with ONNX Runtime Mobile in a native Android application.
-- **Custom image preprocessing:** Implemented RGB conversion, aspect-ratio-preserving letterboxing, and input tensor preparation for a fixed 320 × 320 model input.
-- **Detection postprocessing:** Implemented raw output decoding, confidence filtering, and class-aware Non-Maximum Suppression (NMS).
-- **Model integrity checks:** Added SHA-256 verification and label-contract validation when importing the model bundle.
-- **Live camera integration:** Connected CameraX image analysis to on-device inference and rendered detection bounding boxes and class labels, using latest-frame backpressure.
+The application combines the workshop implementation with this fork’s extensions. See [Attribution and licensing](#attribution-and-licensing) for the contribution breakdown.
+
+- **End-to-end ONNX deployment:** Notebook 05 exports a pretrained YOLO11n model for the native Android application.
+- **Custom image preprocessing:** RGB conversion, aspect-ratio-preserving letterboxing, and input tensor preparation for a fixed 320 × 320 model input.
+- **Detection postprocessing:** Raw output decoding, confidence filtering, and class-aware Non-Maximum Suppression (NMS).
+- **Model integrity checks:** The importer validates the label contract and checks the ONNX file against its SHA-256 fingerprint.
+- **Live camera integration:** CameraX Preview runs independently of latest-frame analysis. A shared viewport maps detections to the preview. The live rate counts completed detector calls per second.
 - **Automated quality checks:** Configured GitHub Actions to run Kotlin unit tests, launch the app in an Android emulator, and build the debug APK.
 - **Device-level profiling:** Instrumented preprocessing, ONNX inference, and postprocessing to measure pipeline latency on a physical Android device.
 - **Timing export:** Added bounded capture and CSV export for up to 1,000 recent detector timing samples.
@@ -73,7 +75,7 @@ See the [Android performance validation procedure](docs/performance-validation.m
 │   ├── architecture.md
 │   └── performance-validation.md
 ├── screenshots/
-│   └── yolo-android-demo-v1.0.2.jpg
+│   └── yolo-android-demo.jpg
 └── .github/
     └── workflows/
         └── build-yolo-android.yml
@@ -91,7 +93,7 @@ The repository is organized into five learning notebooks, a native Android infer
 
 ### Real-device validation
 
-The Android application was installed and tested on a **OPPO Reno7 Z 5G (Snapdragon 695, 8 GB RAM)**.
+The following historical results predate the independent preview and buffer reuse changes. The Android application was installed and tested on an **OPPO Reno7 Z 5G (Snapdragon 695, 8 GB RAM)**.
 
 - **Model:** YOLO11n ONNX, 320 × 320 input
 - **Runtime:** ONNX Runtime Mobile, CPU inference
@@ -125,7 +127,7 @@ These are detector-call timings from one capture. They exclude camera-frame conv
 
 ## Run the notebooks on Google Colab
 
-The notebooks are based on the original DeployAI Winter School 2026 workshop repository, which I forked and extended with additional ONNX conversion, benchmarking, and Android deployment material.
+The notebooks come from the DeployAI Winter School 2026 workshop. Use this fork to follow the export workflow and test the Android changes.
 
 1. Open [Google Colab](https://colab.research.google.com/).
 2. Select **File → Open notebook → GitHub**.
@@ -166,7 +168,7 @@ The classifier notebooks use [Fashion-MNIST](https://github.com/zalandoresearch/
 
 ## Attribution and licensing
 
-This repository is maintained by [jobigutenburg02](https://github.com/jobigutenburg02) and is a fork of the [DeployAI Winter School 2026 workshop repository](https://github.com/tesla-is/Deploy-AI-SAIDE-IIT-Ropar). It retains workshop material and its original attribution. The main extension in this fork is the YOLO11n ONNX deployment path: Notebook 05, the Android application, and its build and performance documentation. The detector uses pretrained YOLO11n weights; this project does not train or fine-tune YOLO11n.
+This repository is maintained by [jobigutenburg02](https://github.com/jobigutenburg02) and is a fork of the [DeployAI Winter School 2026 workshop repository](https://github.com/tesla-is/Deploy-AI-SAIDE-IIT-Ropar). The workshop supplied the notebooks, including [Notebook 05](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/commit/e39817d), the [original Android application](https://github.com/jobigutenburg02/YOLO11n-ONNX-Android/commit/34a012f) and the initial build workflow. This fork adds per-stage timing, CSV export, testable bundle validation, regression and launch tests, release automation improvements, and device profiling documentation. The current source also separates preview from analysis and reuses image and tensor buffers. The detector uses pretrained YOLO11n weights; this project does not train or fine-tune YOLO11n.
 
 License scope is split by directory: the repository-level [LICENSE](LICENSE) is GPL-3.0, while [`android-app/LICENSE`](android-app/LICENSE) is AGPL-3.0 for the Android application. The pretrained Ultralytics model and Ultralytics software have separate licensing terms; review the upstream [Ultralytics licence](https://www.ultralytics.com/license) before redistribution or use beyond the stated educational/open-source scope. The [Android application README](android-app/README.md#licensing-and-attribution) preserves its contributor credit and explains its app-specific notices.
 

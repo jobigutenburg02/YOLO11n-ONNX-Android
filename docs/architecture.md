@@ -6,7 +6,9 @@ This diagram shows the on-device object detection pipeline, from camera input to
 ```mermaid
 flowchart TD
     A["Android Camera"] --> B["CameraX ImageAnalysis"]
-    B --> C["RGBA Frame to Upright Bitmap"]
+    A --> Q["CameraX Preview"]
+    Q --> R["PreviewView"]
+    B --> C["Reusable upright bitmap"]
     C --> D["Preprocessing"]
     D --> D1["Resize and Letterbox"]
     D1 --> D2["RGB Normalization"]
@@ -20,7 +22,9 @@ flowchart TD
     I --> J["Confidence Filtering"]
     J --> K["Class-aware Non-Maximum Suppression"]
     K --> L["Detection Results"]
-    L --> M["DetectionOverlayView"]
+    L --> T["Map latest boxes through shared viewport"]
+    T --> M["DetectionOverlayView"]
+    R --> N
     M --> N["Bounding Boxes and Class Labels"]
 
     O["Imported Model Bundle"] --> P["SHA-256 and Label Contract Validation"]
@@ -30,8 +34,8 @@ flowchart TD
 ## Runtime details
 
 - **Camera:** CameraX image analysis with latest-frame backpressure.
-- **Preprocessing:** Upright bitmap conversion, 320 × 320 letterboxing, RGB normalization.
+- **Preprocessing:** RGBA unpacking, rotation, filtered 320 × 320 letterboxing and RGB normalization into a reusable FP32 input.
 - **Inference:** YOLO11n using ONNX Runtime Mobile on the CPU.
-- **Postprocessing:** Raw output decoding, confidence filtering, and class-aware NMS.
-- **Output:** Bounding boxes and class labels rendered over the camera image.
+- **Postprocessing:** A reusable output tensor feeds confidence filtering and class-aware NMS.
+- **Output:** Preview runs independently. The overlay maps upright coordinates through CameraX transforms, coalesces pending results and clears on stop.
 - **Privacy:** Image inference is performed locally on the Android device.

@@ -73,7 +73,8 @@ internal object YoloPostprocessor {
         }
 
         val selected = ArrayList<Detection>()
-        for (candidate in candidates.sortedByDescending { it.confidence }) {
+        candidates.sortByDescending { it.confidence }
+        for (candidate in candidates) {
             if (selected.none {
                     it.classIndex == candidate.classIndex &&
                         intersectionOverUnion(it, candidate) > iouThreshold

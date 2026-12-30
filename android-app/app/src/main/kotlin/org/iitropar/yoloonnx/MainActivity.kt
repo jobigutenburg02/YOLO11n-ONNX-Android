@@ -2,36 +2,48 @@ package org.iitropar.yoloonnx
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Matrix
+import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Size
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.camera.view.TransformExperimental
+import androidx.camera.view.transform.CoordinateTransform
+import androidx.camera.view.transform.ImageProxyTransformFactory
+import androidx.camera.view.transform.OutputTransform
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import org.json.JSONObject
+import androidx.core.view.doOnLayout
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
+import org.json.JSONObject
 
+@androidx.annotation.OptIn(TransformExperimental::class)
 class MainActivity : ComponentActivity() {
     private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-    private val modelExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val exportExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private lateinit var statusView: TextView
     private lateinit var cameraButton: Button
     private lateinit var exportTimingButton: Button
@@ -41,14 +53,34 @@ class MainActivity : ComponentActivity() {
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var imageAnalysis: ImageAnalysis? = null
-    private var detector: OnnxYoloDetector? = null
+    private lateinit var previewView: PreviewView
+    private lateinit var importButton: Button
+    private val cameraBitmap = CameraBitmap()
+    private val transformFactory = ImageProxyTransformFactory().apply { isUsingRotationDegrees = true }
+    private val pending = AtomicReference<FrameResult?>()
+    @Volatile private var generation = 0L
+    private var resumed = false
+    private var rotation = -1
+    private var lastStatusMs = 0L
+    private var preview: Preview? = null
+    @Volatile private var detector: OnnxYoloDetector? = null
     private var classNames: List<String> = emptyList()
     private var cameraRunning = false
     private var loadingModel = false
     @Volatile
     private var destroyed = false
     private var activeModelFile: File? = null
-    private val detectorLock = Any()
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            val display = previewView.display ?: return
+            if (display.displayId == id && cameraRunning && rotation != display.rotation) {
+                releaseCamera()
+                bindCamera()
+            }
+        }
+    }
 
     private val modelPicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -63,7 +95,7 @@ class MainActivity : ComponentActivity() {
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startCamera()
-            else setStatus("Camera permission is needed for live detection.")
+            else setStatus("Camera access denied. Tap Start camera to retry or enable it in Settings.")
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,7 +137,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val importButton = Button(this).apply {
+        importButton = Button(this).apply {
             text = "Load model bundle"
             setOnClickListener {
                 modelPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
@@ -158,9 +190,18 @@ class MainActivity : ComponentActivity() {
         )
         root.addView(timingControls)
 
+        previewView = PreviewView(this).apply {
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            setBackgroundColor(android.graphics.Color.BLACK)
+        }
         overlayView = DetectionOverlayView(this)
+        val cameraArea = FrameLayout(this).apply {
+            addView(previewView)
+            addView(overlayView)
+        }
         root.addView(
-            overlayView,
+            cameraArea,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f),
         )
 
@@ -199,11 +240,12 @@ class MainActivity : ComponentActivity() {
     private fun loadModelBundle(uri: android.net.Uri) {
         if (loadingModel) return
         loadingModel = true
+        importButton.isEnabled = false
         cameraButton.isEnabled = false
         stopCamera()
         setStatus("Importing and checking the model bundle…")
 
-        modelExecutor.execute {
+        cameraExecutor.execute {
             var imported: ImportedModelBundle? = null
             var newDetector: OnnxYoloDetector? = null
             var installed = false
@@ -220,25 +262,27 @@ class MainActivity : ComponentActivity() {
                     model.contract.iouThreshold,
                     model.contract.maxDetections,
                 )
-                synchronized(detectorLock) {
-                    if (destroyed) {
-                        newDetector?.close()
-                        model.modelFile.delete()
-                        return@synchronized
-                    }
-                    val oldDetector = detector
-                    val oldModelFile = activeModelFile
-                    detector = newDetector
-                    activeModelFile = model.modelFile
-                    classNames = model.contract.classNames
-                    installed = true
-                    oldDetector?.close()
-                    oldModelFile?.delete()
+                // Import, inference and teardown run in order on the same worker.
+                if (destroyed) {
+                    newDetector.close()
+                    model.modelFile.delete()
+                    return@execute
                 }
+                val oldDetector = detector
+                val oldModelFile = activeModelFile
+                detector = newDetector
+                activeModelFile = model.modelFile
+                classNames = model.contract.classNames
+                installed = true
+                oldDetector?.close()
+                oldModelFile?.delete()
+                timingRecorder.clear()
 
                 runOnUiThread {
                     if (destroyed) return@runOnUiThread
                     loadingModel = false
+                    importButton.isEnabled = true
+                    updateTimingControls()
                     cameraButton.isEnabled = detector != null
                     setStatus("Model ready: YOLO11n • 320 × 320 • 80 COCO classes • offline CPU inference")
                 }
@@ -250,6 +294,8 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (destroyed) return@runOnUiThread
                     loadingModel = false
+                    importButton.isEnabled = true
+                    updateTimingControls()
                     cameraButton.isEnabled = detector != null
                     setStatus("Model load failed: ${error.message ?: error.javaClass.simpleName}")
                 }
@@ -300,152 +346,126 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startCamera() {
-        if (cameraRunning || detector == null) return
-        setStatus("Starting camera…")
-        val providerFuture = ProcessCameraProvider.getInstance(this)
-        providerFuture.addListener({
-            try {
-                val provider = providerFuture.get()
-                val analysis = ImageAnalysis.Builder()
-                    .setTargetResolution(Size(640, 480))
-                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .build()
-                analysis.setAnalyzer(cameraExecutor) { image ->
-                    analyzeFrame(image)
-                }
-
-                provider.unbindAll()
-                provider.bindToLifecycle(
-                    this,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    analysis,
-                )
-                cameraProvider = provider
-                imageAnalysis = analysis
-                cameraRunning = true
-                cameraButton.text = "Stop camera"
-                setStatus("Camera active. Inference runs locally on this device.")
-            } catch (error: Exception) {
-                cameraRunning = false
-                cameraButton.text = "Start camera"
-                setStatus("Could not start camera: ${error.message ?: error.javaClass.simpleName}")
-            }
-        }, ContextCompat.getMainExecutor(this))
+        if (cameraRunning || detector == null || loadingModel || destroyed) return
+        cameraRunning = true
+        cameraButton.text = "Stop camera"
+        if (resumed) bindCamera()
     }
 
-    private fun stopCamera() {
-        imageAnalysis?.clearAnalyzer()
-        cameraProvider?.unbindAll()
-        imageAnalysis = null
-        cameraRunning = false
-        if (::cameraButton.isInitialized) {
-            cameraButton.text = "Start camera"
-            cameraButton.isEnabled = detector != null && !loadingModel
+    private fun bindCamera() {
+        val token = ++generation
+        lastStatusMs = 0
+        setStatus("Starting camera…")
+        previewView.doOnLayout {
+            if (generation != token) return@doOnLayout
+            val targetRotation = previewView.display.rotation
+            rotation = targetRotation
+            val future = try {
+                ProcessCameraProvider.getInstance(this)
+            } catch (error: Exception) {
+                stopCamera()
+                setStatus("Camera service unavailable: ${error.message ?: error.javaClass.simpleName}")
+                return@doOnLayout
+            }
+            future.addListener({
+                if (generation != token) return@addListener
+                try {
+                    val provider = future.get()
+                    val viewPort = requireNotNull(previewView.viewPort) { "Preview is unavailable." }
+                    val live = Preview.Builder().setTargetRotation(targetRotation).build()
+                    live.setSurfaceProvider(previewView.surfaceProvider)
+                    val resolution = ResolutionStrategy(
+                        Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                    )
+                    val analysis = ImageAnalysis.Builder()
+                        .setTargetRotation(targetRotation)
+                        .setResolutionSelector(
+                            ResolutionSelector.Builder().setResolutionStrategy(resolution).build(),
+                        )
+                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                    cameraProvider = provider
+                    preview = live
+                    imageAnalysis = analysis
+                    val throughput = DetectionRate()
+                    analysis.setAnalyzer(cameraExecutor) { image -> analyzeFrame(image, token, throughput) }
+                    val group = UseCaseGroup.Builder().setViewPort(viewPort)
+                        .addUseCase(live).addUseCase(analysis).build()
+                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, group)
+                    setStatus("Camera active. Inference runs locally on this device.")
+                } catch (error: Exception) {
+                    stopCamera()
+                    setStatus("Could not start camera: ${error.message ?: error.javaClass.simpleName}")
+                }
+            }, ContextCompat.getMainExecutor(this))
         }
     }
 
-    private fun analyzeFrame(image: ImageProxy) {
-        var bitmap: Bitmap? = null
-        try {
-            bitmap = image.toUprightBitmap()
-            val frameBitmap = requireNotNull(bitmap)
-            val startedAt = SystemClock.elapsedRealtimeNanos()
-            val result = synchronized(detectorLock) {
-                detector?.let { activeDetector ->
-                    FrameResult(activeDetector.detect(frameBitmap), classNames)
-                }
-            }
-            if (result == null) {
-                return
-            }
-            val detections = result.inference.detections
-            val names = result.classNames
-            val timing = result.inference.timing
-            timingRecorder.record(timing)
-            val elapsedMs = (SystemClock.elapsedRealtimeNanos() - startedAt) / 1_000_000f
-            val completedBitmap = requireNotNull(bitmap)
+    private fun releaseCamera() {
+        ++generation
+        pending.set(null)
+        imageAnalysis?.clearAnalyzer()
+        val bound = listOfNotNull(imageAnalysis, preview)
+        if (bound.isNotEmpty()) cameraProvider?.unbind(*bound.toTypedArray())
+        imageAnalysis = null
+        preview = null
+        cameraProvider = null
+        overlayView.clear()
+        cameraExecutor.execute { cameraBitmap.clear() }
+    }
 
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    overlayView.update(completedBitmap, detections, names)
-                    updateTimingControls()
-                    statusView.text = if (timing != null) {
-                        String.format(
-                            java.util.Locale.US,
-                            "Objects: %d • Total: %.1f ms\nPre: %.1f ms • ONNX: %.1f ms • Post: %.1f ms",
-                            detections.size,
-                            timing.totalMs,
-                            timing.preprocessingMs,
-                            timing.inferenceMs,
-                            timing.postprocessingMs,
-                        )
-                    } else {
-                        String.format(
-                            java.util.Locale.US,
-                            "Objects: %d • Frame processing: %.1f ms • Device: CPU",
-                            detections.size,
-                            elapsedMs,
-                        )
-                    }
-                } else {
-                    completedBitmap.recycle()
-                }
-            }
-            // The UI callback now owns this bitmap and will display or recycle it.
-            bitmap = null
+    private fun stopCamera() {
+        cameraRunning = false
+        releaseCamera()
+        cameraButton.text = "Start camera"
+        cameraButton.isEnabled = detector != null && !loadingModel
+        if (!loadingModel) setStatus("Camera stopped.")
+    }
+
+    private fun analyzeFrame(image: ImageProxy, token: Long, throughput: DetectionRate) {
+        try {
+            if (token != generation) return
+            val active = detector ?: return
+            val source = transformFactory.getOutputTransform(image)
+            val result = active.detect(cameraBitmap.read(image))
+            if (token != generation) return
+            val now = SystemClock.elapsedRealtime()
+            timingRecorder.record(result.timing)
+            val frame = FrameResult(token, result, classNames, source, throughput.completed(now), now)
+            // Only one UI callback may be waiting, even when the main thread is busy.
+            if (pending.getAndSet(frame) == null) runOnUiThread { displayLatest() }
         } catch (error: Exception) {
             runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
+                if (generation == token) {
+                    stopCamera()
                     setStatus("Frame inference failed: ${error.message ?: error.javaClass.simpleName}")
                 }
             }
         } finally {
-            bitmap?.takeUnless { it.isRecycled }?.recycle()
             image.close()
         }
     }
 
-    private fun ImageProxy.toUprightBitmap(): Bitmap {
-        require(planes.isNotEmpty()) { "Camera did not provide an RGBA image plane." }
-        val plane = planes[0]
-        val buffer = plane.buffer.duplicate()
-        val pixels = IntArray(width * height)
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                val index = y * plane.rowStride + x * plane.pixelStride
-                val red = buffer.get(index).toInt() and 0xFF
-                val green = buffer.get(index + 1).toInt() and 0xFF
-                val blue = buffer.get(index + 2).toInt() and 0xFF
-                val alpha = buffer.get(index + 3).toInt() and 0xFF
-                pixels[y * width + x] =
-                    (alpha shl 24) or (red shl 16) or (green shl 8) or blue
-            }
-        }
-
-        val cameraBitmap = Bitmap.createBitmap(
-            pixels,
-            0,
-            width,
-            width,
-            height,
-            Bitmap.Config.ARGB_8888,
+    private fun displayLatest() {
+        val frame = pending.getAndSet(null) ?: return
+        if (frame.token != generation || SystemClock.elapsedRealtime() - frame.completedMs > 500) return
+        val (detections, timing) = frame.inference
+        val target = previewView.outputTransform
+        if (target == null) overlayView.clear()
+        else overlayView.update(detections, frame.classNames, CoordinateTransform(frame.source, target))
+        if (frame.completedMs - lastStatusMs < 250) return
+        lastStatusMs = frame.completedMs
+        updateTimingControls()
+        val rate = frame.fps?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "…"
+        setStatus(
+            String.format(
+                java.util.Locale.US,
+                "%d objects • %s det/s • Total %.1f ms\nPre %.1f • ONNX %.1f • Post %.1f ms",
+                detections.size, rate, timing.totalMs,
+                timing.preprocessingMs, timing.inferenceMs, timing.postprocessingMs,
+            ),
         )
-        val rotation = imageInfo.rotationDegrees
-        if (rotation == 0) return cameraBitmap
-
-        val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
-        val upright = Bitmap.createBitmap(
-            cameraBitmap,
-            0,
-            0,
-            cameraBitmap.width,
-            cameraBitmap.height,
-            matrix,
-            true,
-        )
-        if (upright !== cameraBitmap) cameraBitmap.recycle()
-        return upright
     }
 
     private fun setStatus(message: String) {
@@ -459,7 +479,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun exportTimingCsv(uri: android.net.Uri) {
-        modelExecutor.execute {
+        exportExecutor.execute {
             try {
                 val csv = timingRecorder.toCsv()
                 val output = contentResolver.openOutputStream(uri)
@@ -482,24 +502,51 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, null)
+        if (cameraRunning) {
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                bindCamera()
+            } else {
+                stopCamera()
+                setStatus("Camera access is required. Tap Start camera to retry.")
+            }
+        }
+    }
+
+    override fun onPause() {
+        resumed = false
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
+        releaseCamera()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         destroyed = true
-        stopCamera()
-        if (::overlayView.isInitialized) overlayView.clear()
-        synchronized(detectorLock) {
-            detector?.close()
-            detector = null
-            activeModelFile?.delete()
-            activeModelFile = null
+        releaseCamera()
+        cameraExecutor.execute {
+            try {
+                detector?.close()
+            } finally {
+                detector = null
+                activeModelFile?.delete()
+                activeModelFile = null
+            }
         }
         cameraExecutor.shutdown()
-        modelExecutor.shutdown()
+        exportExecutor.shutdown()
         super.onDestroy()
     }
 
     private data class FrameResult(
+        val token: Long,
         val inference: InferenceResult,
         val classNames: List<String>,
+        val source: OutputTransform,
+        val fps: Double?,
+        val completedMs: Long,
     )
 
     companion object {

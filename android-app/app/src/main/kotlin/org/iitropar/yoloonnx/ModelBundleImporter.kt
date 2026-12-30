@@ -32,12 +32,16 @@ internal class ModelBundleImporter(
         var foundModel = false
         var foundLabels = false
         var totalBytes = 0L
+        var entries = 0
 
         try {
             ZipInputStream(input.buffered()).use { archive ->
                 while (true) {
                     val entry = archive.nextEntry ?: break
+                    require(++entries <= 64) { "Too many entries in the model bundle." }
                     if (entry.isDirectory) {
+                        // closeEntry() drains the expanded payload, bypassing the file limits.
+                        require(archive.read() == -1) { "Directory entries must be empty." }
                         archive.closeEntry()
                         continue
                     }

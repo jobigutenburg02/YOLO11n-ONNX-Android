@@ -110,6 +110,25 @@ class ModelBundleImporterTest {
         assertTrue(cacheDirectory.listFiles()!!.isEmpty())
     }
 
+    @Test
+    fun rejectsDirectoryPayloadsWithoutDrainingThem() {
+        val archive = zip("hidden/" to ByteArray(50_000))
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            importer().import(ByteArrayInputStream(archive))
+        }
+        assertTrue(error.message.orEmpty().contains("Directory"))
+        assertTrue(cacheDirectory.listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun boundsEmptyDirectoryCount() {
+        val archive = zip(*Array(65) { "$it/" to byteArrayOf() })
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            importer().import(ByteArrayInputStream(archive))
+        }
+        assertTrue(error.message.orEmpty().contains("Too many"))
+    }
+
     private fun importer(
         maximumModelBytes: Long = 1024L * 1024L,
         maximumLabelsBytes: Long = 1024L,
