@@ -93,37 +93,24 @@ The repository is organized into five learning notebooks, a native Android infer
 
 ### Real-device validation
 
-The following historical results predate the independent preview and buffer reuse changes. The Android application was installed and tested on an **OPPO Reno7 Z 5G (Snapdragon 695, 8 GB RAM)**.
+The updated app was tested on an **OPPO Reno7 Z 5G (Snapdragon 695, 8 GB RAM)** using YOLO11n ONNX with 320 × 320 inputs and ONNX Runtime Mobile on the CPU. The app loaded the model bundle and displayed bounding boxes and class labels over the live CameraX preview.
 
-- **Model:** YOLO11n ONNX, 320 × 320 input
-- **Runtime:** ONNX Runtime Mobile, CPU inference
-- **Camera:** Live CameraX image analysis
-- **Result:** Model bundle loaded successfully and object detections with bounding boxes and class labels were displayed.
+**Preview responsiveness.** CameraX displays the preview independently while the detector processes the latest available frame. During hands-on testing, the preview felt smoother and less laggy than in the previous build. Preview FPS and end-to-end latency were not measured.
 
 #### Inference timing
 
-One exploratory 100-frame detector timing capture was collected on the device after warm-up. This is not the repeated-run validation procedure below; p90 is not reported:
+One live camera session recorded **587 completed detector calls**. Median detector latency was **58.21 ms**, and 95% of calls finished within **75.13 ms**.
 
-| Measurement | Result |
-|---|---:|
-| Sample count | 100 frames |
-| Median detector time | approximately 54.9 ms |
-| Typical range | approximately 52–58 ms |
-| Observed minimum | 52.389 ms |
-| Observed maximum | 89.608 ms |
+| Stage | Mean (ms) | Median (ms) | P95 (ms) |
+|---|---:|---:|---:|
+| Preprocessing | 3.04 | 2.78 | 4.14 |
+| ONNX inference | 57.11 | 54.26 | 69.49 |
+| Postprocessing | 1.03 | 0.92 | 1.48 |
+| **Total detector time** | **61.18** | **58.21** | **75.13** |
 
-Typical stage timings were approximately:
+ONNX inference accounted for about 93% of total detector time. Ten calls (1.70%) took longer than 100 ms. Timings exclude camera-frame conversion and rendering.
 
-| Stage | Time |
-|---|---:|
-| Preprocessing | 4.7–4.9 ms |
-| ONNX inference | 48–49 ms |
-| Postprocessing | 1.5–1.6 ms |
-| Total detector time | 54.9 ms median |
-
-**Observation:** ONNX inference accounts for about 89% of typical detector time. Samples 50–52 were brief spikes at 89.6, 71.0, and 62.6 ms; the first sample was 69.1 ms.
-
-These are detector-call timings from one capture. They exclude camera-frame conversion and rendering, so they do not represent camera FPS. Results are specific to this device and test conditions; they are not a cross-device performance guarantee. See the [performance validation procedure](docs/performance-validation.md) before comparing runs.
+The previous build recorded a median of approximately 54.9 ms across 100 calls. The two captures were separate exploratory runs, so they do not establish a speedup or regression. See the [performance validation procedure](docs/performance-validation.md) for a controlled comparison.
 
 ## Run the notebooks on Google Colab
 
